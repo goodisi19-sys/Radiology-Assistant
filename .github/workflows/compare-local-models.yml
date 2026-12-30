@@ -1,0 +1,90 @@
+name: Compare local LFM3 and Qwen3.5 on CPU
+on:
+  push:
+    branches:
+      - experiment/lfm3-qwen35-bakeoff-2026
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: local-llm-bakeoff-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      HF_HUB_ENABLE_HF_TRANSFER: "0"
+      PYTHONUNBUFFERED: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install build tools and download helper
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y cmake g++ git libcurl4-openssl-dev
+          python -m pip install -U psutil huggingface_hub hf_xet
+      - name: Compile llama.cpp CPU-only from current upstream
+        shell: bash
+        run: |
+          git clone --depth 1 https://github.com/ggml-org/llama.cpp.git /tmp/llama.cpp
+          git -C /tmp/llama.cpp rev-parse HEAD | tee llama-cpp-commit.txt
+          cmake -S /tmp/llama.cpp -B /tmp/llama.cpp/build \
+            -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF \
+            -DGGML_CUDA=OFF -DLLAMA_BUILD_SERVER=ON \
+            -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_CURL=OFF
+          cmake --build /tmp/llama.cpp/build --config Release -j 4 --target llama-server
+          /tmp/llama.cpp/build/bin/llama-server --version || true
+      - name: Download two public Q4_K_M GGUF models
+        shell: bash
+        run: |
+          mkdir -p /tmp/models
+          hf download LiquidAI/LFM3-1.7B-GGUF \
+            LFM3-1.7B-Q4_K_M.gguf --local-dir /tmp/models
+          hf download axteam/Qwen3.5-2B-GGUF \
+            Qwen3.5-2B-Q4_K_M.gguf --local-dir /tmp/models
+          ls -lh /tmp/models/*.gguf
+      - name: Run paired CPU test with identical radiology prompts
+        shell: bash
+        run: |
+          python tools/benchmark_local_models_2026.py \
+            --server /tmp/llama.cpp/build/bin/llama-server \
+            --lfm /tmp/models/LFM3-1.7B-Q4_K_M.gguf \
+            --qwen /tmp/models/Qwen3.5-2B-Q4_K_M.gguf \
+            --threads 2 --limit 12 \
+            --output reports/model-bakeoff-2026.json
+      - name: Summarize measured results
+        if: always()
+        shell: bash
+        run: |
+          if [ -f reports/model-bakeoff-2026.json ]; then
+            python - <<'PY'
+          import json, os
+          x=json.load(open("reports/model-bakeoff-2026.json",encoding="utf-8"))
+          with open(os.environ["GITHUB_STEP_SUMMARY"],"a",encoding="utf8") as f:
+              f.write("| Model | Rule checks passed | Median response, s | Peak RSS, GiB |\n")
+              f.write("|---|---:|---:|---:|\n")
+              for r in x.get("models",[]):
+                  rss=r.get("peak_rss_bytes",0)/1024**3
+                  f.write(f'|{r.get("model")} |{r.get("flagged_passes","ERROR")}/{r.get("total_cases",0)} |{r.get("median_seconds","—")} |{rss:.2f} |\n')
+              f.write("\nNote: automated rule checks are not clinical validation; test runner is Linux, not workstation.\n")
+          PY
+          fi
+      - name: Upload raw output and server diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: local-llm-bakeoff-2026-results
+          path: |
+            reports/model-bakeoff-2026.json
+            reports/*-server.log
+            llama-cpp-commit.txt
+          retention-days: 10
+          if-no-files-found: warn
