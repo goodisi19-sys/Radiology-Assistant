@@ -134,6 +134,8 @@ jobs:
           Copy-Item reports/refinement-comparison.json package/
           Copy-Item reports/context-retrieval.json package/
           Copy-Item reports/sage-decoder-experiment.json package/
+          Copy-Item CONTEXT_COMPLETION_REPORT.md package/
+          Copy-Item reports/document-context-rank.json package/
           Copy-Item browser-smoke.json package/
           Copy-Item hybrid-benchmark.json package/
           Copy-Item hybrid-gui-benchmark.json package/

@@ -1329,7 +1329,16 @@ class MainWindow(QMainWindow):
             candidates=self.completion_index.suggest(before,after,completion_area,document_state['modality'],30)
             neural_key=context_key('completion',before,after,completion_area,document_state['modality'],[c['source_id']+c['suffix'] for c in candidates],model='rubert-tiny2-v1')
             semantic=getattr(getattr(self,'hybrid',None),'completion_scores',{}).get(neural_key,{}) if self.library.ai.enabled('neural_enabled') and self.library.get_setting('bert_phrase_rerank')=='1' else {}
-            candidates.sort(key=lambda c:-(c['lexical_score']+self.phrase_memory.boost(before,c['phrase'],completion_area,document_state['modality'])+.12*semantic.get(c['source_id']+c['suffix'],0)))
+            context_bonus={}
+            if self.library.get_setting('document_context_rank')=='1':
+                from document_context_rank import document_context_score
+                cursor_text=document.encode('utf-16-le')[:cursor.position()*2].decode('utf-16-le',errors='ignore')
+                context_bonus={candidate['id']: document_context_score(document, len(cursor_text), candidate)
+                               for candidate in candidates}
+            candidates.sort(key=lambda c:-(c['lexical_score']
+                + self.phrase_memory.boost(before,c['phrase'],completion_area,document_state['modality'])
+                + .12*semantic.get(c['source_id']+c['suffix'],0)
+                + context_bonus.get(c['id'],0)))
             for candidate in candidates[:8]:
                 label_prefix=('Моя быстрая строка: ' if candidate['source']=='Моя быстрая строка'
                               else 'Быстрая строка: ' if candidate['source']=='Быстрая строка'

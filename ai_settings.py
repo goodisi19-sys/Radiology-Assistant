@@ -15,6 +15,10 @@ class AISettings(QDialog):
         phrase_rerank=QCheckBox('Эксперимент: ранжирование продолжений RuBERT (по умолчанию выключено)')
         phrase_rerank.setChecked(window.library.get_setting('bert_phrase_rerank')=='1')
         phrase_rerank.toggled.connect(self.change_phrase_rerank);layout.addWidget(phrase_rerank)
+        document_context=QCheckBox('Эксперимент: учитывать предыдущие строки при выборе библиотечного продолжения')
+        document_context.setToolTip('Только переставляет проверенные варианты; новые медицинские факты не генерируются.')
+        document_context.setChecked(window.library.get_setting('document_context_rank')=='1')
+        document_context.toggled.connect(self.change_document_context);layout.addWidget(document_context)
         resource_mode=QComboBox();resource_mode.addItems(['Автоматический','Экономичный','Сбалансированный','Расширенный'])
         resource_mode.setCurrentText(window.library.get_setting('hybrid_mode') or 'Автоматический')
         resource_mode.currentTextChanged.connect(self.change_resource_mode);layout.addWidget(resource_mode)
@@ -29,6 +33,10 @@ class AISettings(QDialog):
     def change_phrase_rerank(self,value):
         self.window.library.set_setting('bert_phrase_rerank','1' if value else '0')
         self.window.hybrid.cache.clear();self.window.hybrid.timer.start()
+    def change_document_context(self,value):
+        self.window.library.set_setting('document_context_rank','1' if value else '0')
+        self.window.completion_index.shortlist=None
+        self.window.update_suggestions()
     def analyze_now(self):
         h=self.window.hybrid;h.cache.clear();h.cooldown=0;h.resources();h.timer.start(0)
         self.refresh_activity()
