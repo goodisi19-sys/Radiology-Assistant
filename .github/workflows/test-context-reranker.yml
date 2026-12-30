@@ -1,0 +1,64 @@
+name: Test contextual autocomplete with multilingual ONNX reranker
+on:
+  push:
+    branches:
+      - experiment/context-reranker-small-2026
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONUTF8: '1'
+      HF_HUB_DISABLE_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install existing project packages and HF downloads
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pip install -U huggingface_hub hf_xet
+      - name: Recreate local 497-template library from verified cache
+        run: |
+          python prepare_catalog.py
+          python check_catalog.py
+      - name: Download quantized CPU semantic reranker
+        run: |
+          mkdir -p /tmp/reranker
+          hf download Horizon-Labs/multilingual-reranker-small \
+            tokenizer.json onnx/model_quantized.onnx --local-dir /tmp/reranker
+          ls -lh /tmp/reranker/onnx/model_quantized.onnx /tmp/reranker/tokenizer.json
+      - name: Rank original retrieval shortlist versus ONNX semantic model
+        run: |
+          python tools/benchmark_context_reranker_2026.py \
+            --model-dir /tmp/reranker --limit 80 --threads 2 \
+            --output reports/reranker-autocomplete-2026.json
+      - name: Summarize
+        if: always()
+        shell: bash
+        run: |
+          if [ -f reports/reranker-autocomplete-2026.json ]; then
+            python - <<'PY'
+          import json, os
+          x=json.load(open("reports/reranker-autocomplete-2026.json", encoding="utf-8"))
+          with open(os.environ["GITHUB_STEP_SUMMARY"],"a",encoding="utf-8") as f:
+              f.write("## Radiology autocomplete reranker CPU benchmark\n\n")
+              f.write("Baseline: "+str(x["baseline"])+"\n\n")
+              f.write("Reranked: "+str(x["reranker"])+"\n\n")
+              f.write("Median reranking ms: "+str(x["median_rerank_ms"])+"\n\n")
+              f.write("Do not treat reference-suffix recovery as medical correctness.\n")
+          PY
+          fi
+      - name: Upload source-backed evaluation data
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: autocomplete-reranker-2026-results
+          path: reports/reranker-autocomplete-2026.json
+          retention-days: 10
+          if-no-files-found: warn
