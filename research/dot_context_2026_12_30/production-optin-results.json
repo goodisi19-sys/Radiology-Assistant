@@ -1,0 +1,28 @@
+{
+  "scope": "Production ContextIndex.suggest(30), actual PhraseMemory boost, default empty neural and legacy context scores, actual production ranking helper, top8, same real-prefix 1200 source-backed observations; no clinical validity claim.",
+  "baseline": {
+    "n": 1200,
+    "top1": 641,
+    "top3": 1023,
+    "mrr": 0.7001
+  },
+  "opt_in": {
+    "n": 1200,
+    "top1": 681,
+    "top3": 1028,
+    "mrr": 0.7191
+  },
+  "leave_source": {
+    "n": 1200,
+    "top1": 648,
+    "top3": 1024,
+    "mrr": 0.7038
+  },
+  "snapshot_ms": 19.877,
+  "build_ms": 762.831,
+  "rank_helper_median_ms": 0.39,
+  "rank_helper_p95_ms": 1.129,
+  "changed_top1": 46,
+  "structural_signature_mismatches": 0,
+  "missing_candidates": 0
+}

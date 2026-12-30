@@ -1,0 +1,33 @@
+name: RAD opt-in Windows tests
+on:
+  push:
+    branches: [experiment/dot-context-optin-2026-12-30]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rad-optin-tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows-tests:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install existing dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Restore checked-in assets
+        run: |
+          python tools/prepare_hybrid_models.py
+          python prepare_catalog.py
+      - name: Verify the opt-in editor path
+        run: python -m unittest -v test_source_transition_runtime test_source_transition_ranker test_gui_source_transition
+      - name: Verify existing application contracts
+        run: python tools/run_full_tests.py

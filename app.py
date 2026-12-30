@@ -500,6 +500,13 @@ class MainWindow(QMainWindow):
         self.hybrid_indicator = QLabel('LocalAI активен')
         self.statusBar().addPermanentWidget(self.hybrid_indicator)
         self.hybrid = HybridCoordinator(self)
+        from source_transition_runtime import SourceTransitionRuntime
+        self.source_transition=SourceTransitionRuntime()
+        self.source_transition_timer=QTimer(self)
+        self.source_transition_timer.setSingleShot(True)
+        self.source_transition_timer.timeout.connect(self.prepare_source_transition)
+        if self.library.get_setting('source_transition_rank')=='1':
+            self.source_transition_timer.start(150)
 
     def build_ui(self):
         self.setStatusBar(QStatusBar())
@@ -727,6 +734,8 @@ class MainWindow(QMainWindow):
             if hasattr(self,'hybrid'): self.hybrid.close()
             if hasattr(self, 'shorthand_dialog'): self.shorthand_dialog.close()
             if hasattr(self, 'protocol_check_dialog'): self.protocol_check_dialog.close()
+            if hasattr(self,'source_transition'):
+                self.source_transition_timer.stop();self.source_transition.close()
             self.completion_index.close()
             self.protocol_context.clear()
             self.library.db.close()
@@ -1281,6 +1290,26 @@ class MainWindow(QMainWindow):
         state=self.protocol_context.update(self.editor.toPlainText(),self.editor.document().revision())
         return {'area':state.area if self.library.ai.enabled('auto_area') else '', 'modality':state.modality}
 
+    def set_source_transition_enabled(self, value):
+        previous_changes=self.library.db.total_changes
+        self.library.set_setting('source_transition_rank','1' if value else '0')
+        # This specific settings write cannot change indexed phrases. Avoid an
+        # unnecessary catalogue scan, but preserve sync if another edit is pending.
+        if self.completion_index.library_changes==previous_changes:
+            self.completion_index.library_changes=self.library.db.total_changes
+        if value:self.source_transition_timer.start(150)
+        else:
+            self.source_transition_timer.stop();self.source_transition.disable()
+        self.update_suggestions()
+
+    def prepare_source_transition(self):
+        if self._closing or self.library.get_setting('source_transition_rank')!='1':return
+        version=self.completion_index.generation
+        if not self.source_transition.request(version,self.completion_index.records):
+            self.source_transition_timer.start(150)
+        # Never change an open popup asynchronously: the next normal keystroke
+        # uses the ready index, preserving the user's current selection.
+
     def schedule_context_completion(self):
         self.completion_timer.start()
         QTimer.singleShot(0,self.reconcile_phrase_acceptance)
@@ -1335,10 +1364,20 @@ class MainWindow(QMainWindow):
                 cursor_text=document.encode('utf-16-le')[:cursor.position()*2].decode('utf-16-le',errors='ignore')
                 context_bonus={candidate['id']: document_context_score(document, len(cursor_text), candidate)
                                for candidate in candidates}
-            candidates.sort(key=lambda c:-(c['lexical_score']
-                + self.phrase_memory.boost(before,c['phrase'],completion_area,document_state['modality'])
-                + .12*semantic.get(c['source_id']+c['suffix'],0)
-                + context_bonus.get(c['id'],0)))
+            from source_transition_runtime import rank_completion_candidates
+            memory_scores={c['id']:self.phrase_memory.boost(before,c['phrase'],completion_area,document_state['modality']) for c in candidates}
+            def completion_score(c):
+                return (c['lexical_score']+memory_scores[c['id']]
+                        +.12*semantic.get(c['source_id']+c['suffix'],0)+context_bonus.get(c['id'],0))
+            transition_ranker=None;prior_lines=()
+            if not after.strip() and self.library.get_setting('source_transition_rank')=='1' and hasattr(self,'source_transition'):
+                transition_ranker=self.source_transition.ready(self.completion_index.generation)
+                if transition_ranker is None and not self.source_transition_timer.isActive():self.source_transition_timer.start(150)
+                cursor_text=document.encode('utf-16-le')[:cursor.position()*2].decode('utf-16-le',errors='ignore')
+                prior_lines=cursor_text.split('\n')[:-1][-4:]
+            candidates=rank_completion_candidates(candidates,completion_score,ranker=transition_ranker,
+                prior_lines=prior_lines,typed_prefix=before,area=completion_area,modality=document_state['modality'],
+                memory_score=lambda c:memory_scores[c['id']])
             for candidate in candidates[:8]:
                 label_prefix=('Моя быстрая строка: ' if candidate['source']=='Моя быстрая строка'
                               else 'Быстрая строка: ' if candidate['source']=='Быстрая строка'
