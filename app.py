@@ -9,7 +9,8 @@ import difflib
 import os, sys, re, sqlite3, zipfile, json, base64, brotli, hashlib, datetime, io, xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Iterable
-from PySide6.QtCore import Qt, QStringListModel, QStandardPaths, QTimer, QEvent
+from PySide6.QtCore import Qt, QStringListModel, QStandardPaths, QTimer, QEvent, QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtGui import QAction, QFont, QTextCharFormat, QTextCursor, QTextDocument
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QSplitter, QPlainTextEdit, QTextEdit, QLineEdit, QListWidget, QListWidgetItem,
@@ -39,6 +40,8 @@ def database_path() -> Path:
 class PhraseLibrary:
     def __init__(self):
         self.path = database_path()
+        from upgrade_safety import prepare_upgrade
+        self._build_version = prepare_upgrade(app_data_dir(), bundled_data_path("build_version.json"))
         # Snapshot existing data before this version's metadata migration.
         if self.path.exists():
             with closing(sqlite3.connect(str(self.path))) as old:
@@ -90,6 +93,8 @@ class PhraseLibrary:
                 self.ai.learn_text(content,confirmed=True)
         self.db.execute("CREATE TABLE IF NOT EXISTS catalog_metadata_v2(version INTEGER)")
         self.db.commit()
+        from upgrade_safety import finish_upgrade
+        finish_upgrade(app_data_dir(), self._build_version)
 
     def quick_lines(self, query=''):
         rows=[row[0] for row in self.db.execute(
@@ -472,7 +477,8 @@ class MainWindow(QMainWindow):
         self.library = PhraseLibrary()
         from medical_glossary import MedicalGlossary
         from model_assets import installation_root
-        glossary_path=(installation_root() if getattr(sys,'frozen',False) else app_data_dir())/'med_glossary.json'
+        from upgrade_safety import migrate_glossary
+        glossary_path=migrate_glossary(app_data_dir(), installation_root())
         self.glossary=MedicalGlossary(glossary_path)
         self.library.ai.glossary_words=self.glossary.verified_words();self.library.ai.refresh_memory()
         from context_retrieval import ContextIndex
@@ -629,6 +635,7 @@ class MainWindow(QMainWindow):
         lib.addAction(self.action("Добавить выделенное в быстрые строки","Ctrl+Alt+L",self.add_selection_to_quick_lines))
         lib.addAction(self.action("Верифицировать стандарт","Ctrl+Shift+V",self.verify_current))
         lib.addAction(self.action("Резервная копия базы","",self.backup_database))
+        lib.addAction(self.action("Открыть папку данных и истории","",self.open_data_folder))
         adaptive_menu = lib.addMenu('Адаптивное продолжение')
         learning = QAction('Обучение и подсказки продолжений', self); learning.setCheckable(True)
         learning.setChecked(self.library.get_setting('adaptive_enabled') != '0')
@@ -637,7 +644,6 @@ class MainWindow(QMainWindow):
         adaptive_menu.addAction(self.action('О памяти продолжений', '', self.adaptive_info))
         adaptive_menu.addAction(self.action('Очистить накопленные продолжения', '', self.clear_adaptive))
         bar.addAction(self.action("★ В избранное", "Ctrl+Alt+F", self.favorites.save_current))
-        bar.addAction(self.action("Яндекс Редактор", "Ctrl+Alt+Y", self.show_yandex_editor))
         bar.addAction(self.action("Проверить опечатки", "F7", self.show_spelling))
         bar.addAction(self.action("Проверить протокол", "F8", self.show_protocol_check))
         bar.addAction(self.action("Оформить текст","Ctrl+Shift+F",self.format_all_text))
@@ -680,6 +686,10 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self,"Копия базы",str(target))
         except Exception as exc: QMessageBox.critical(self,"Ошибка",str(exc))
 
+    def open_data_folder(self):
+        """Show persistent state without moving or deleting any user files."""
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(app_data_dir())))
+
     def verify_current(self):
         title,ok=QInputDialog.getText(self,"Личный стандарт","Название протокола:")
         if not ok or not title.strip(): return
@@ -718,7 +728,6 @@ class MainWindow(QMainWindow):
             self._closing = True
             self.completer.popup().hide()
             self.autosave_timer.stop()
-            if hasattr(self, 'yandex_dialog'): self.yandex_dialog.close()
             self.completion_timer.stop()
             self.status_timer.stop()
             if hasattr(self,'search_timer'):self.search_timer.stop()
@@ -845,8 +854,6 @@ class MainWindow(QMainWindow):
         menu.addAction('Развернуть заметку' , self.show_shorthand)
         menu.addAction('Улучшить формулировку локально', self.improve_fragment)
         menu.addAction('★ В избранное', self.favorites.save_current)
-        yandex = menu.addAction('Яндекс Редактор — через браузер')
-        yandex.triggered.connect(self.show_yandex_editor)
         spelling = menu.addAction('Проверить опечатки')
         spelling.triggered.connect(self.show_spelling)
         menu.exec(self.editor.viewport().mapToGlobal(position))
@@ -885,13 +892,6 @@ class MainWindow(QMainWindow):
         self.shorthand_dialog = LocalEditorDialog(self, self.fragment_target())
         self.shorthand_dialog.show()
         if expand: self.shorthand_dialog.expand_local()
-
-    def show_yandex_editor(self):
-        from yandex_editor import YandexEditorDialog
-        if hasattr(self, 'yandex_dialog'):
-            self.yandex_dialog.close(); self.yandex_dialog.deleteLater()
-        self.yandex_dialog = YandexEditorDialog(self)
-        self.yandex_dialog.show()
 
     def show_protocol_check(self):
         from protocol_check import create_dialog

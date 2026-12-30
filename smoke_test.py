@@ -71,25 +71,6 @@ def run(result_path):
             assert expected in preview.call_args.args[1]
             assert QUrlQuery(browser.call_args.args[0]).queryItemValue('q')=='Одобренная проверка протокола'
             assert window.editor.toPlainText()==expected
-        from yandex_editor import BrowserBridge
-        import urllib.request
-        window.show_yandex_editor()
-        dialog = window.yandex_dialog
-        dialog.bridge = BrowserBridge(dialog.source_text)
-        candidate = 'Ровные контуры; размер L4-L5 до 3.5 мм.\n\nЗаключение:'
-        request = urllib.request.Request(dialog.bridge.origin + dialog.bridge.result_path,
-            data=json.dumps({'text': candidate}).encode('utf-8'),
-            headers={'Content-Type': 'application/json', 'Origin': dialog.bridge.origin})
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        with opener.open(request, timeout=3) as response: assert response.status == 200
-        dialog.poll_result()
-        assert dialog.result.toPlainText() == candidate
-        dialog.apply.click()
-        assert window.editor.toPlainText() == candidate
-        window.editor.undo()
-        assert window.editor.toPlainText() == expected
-        dialog.close()
-        assert dialog.bridge.closed
         from report_format import format_report
         mra_id = window.library.db.execute("SELECT id FROM templates WHERE source='Google Drive: 1p6-C-2cJcZoFxBoHBaaXKx6H__yXWKcG'").fetchone()[0]
         mra = format_report(window.library.get_template(mra_id)[1])
