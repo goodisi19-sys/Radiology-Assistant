@@ -23,6 +23,7 @@ class UpgradeSafetyTests(unittest.TestCase):
             db.execute("INSERT INTO verified_standards VALUES(1, 'Мой шаблон')")
             db.execute("CREATE TABLE app_settings(key TEXT PRIMARY KEY, value TEXT)")
             db.execute("INSERT INTO app_settings VALUES('ai_mode', 'Расширенный')")
+            db.commit()
 
     def versioned(self, value):
         self.version.write_text(json.dumps({"version": value}), encoding="utf-8")
