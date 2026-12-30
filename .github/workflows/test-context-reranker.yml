@@ -1,8 +1,5 @@
 name: Test contextual autocomplete with multilingual ONNX reranker base
 on:
-  push:
-    branches:
-      - experiment/context-reranker-small-2026
   workflow_dispatch:
 permissions:
   contents: read
