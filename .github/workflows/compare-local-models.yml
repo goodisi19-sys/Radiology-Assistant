@@ -58,16 +58,16 @@ jobs:
             --server /tmp/llama.cpp/build/bin/llama-server \
             --lfm /tmp/models/LFM3-1.7B-Q4_K_M.gguf \
             --qwen /tmp/models/Qwen3.5-2B-Q4_K_M.gguf \
-            --threads 2 --limit 12 \
-            --output reports/model-bakeoff-2026.json
+            --threads 2 --limit 12 --few-shot \
+            --output reports/model-bakeoff-fewshot-2026.json
       - name: Summarize measured results
         if: always()
         shell: bash
         run: |
-          if [ -f reports/model-bakeoff-2026.json ]; then
+          if [ -f reports/model-bakeoff-fewshot-2026.json ]; then
             python - <<'PY'
           import json, os
-          x=json.load(open("reports/model-bakeoff-2026.json",encoding="utf-8"))
+          x=json.load(open("reports/model-bakeoff-fewshot-2026.json",encoding="utf-8"))
           with open(os.environ["GITHUB_STEP_SUMMARY"],"a",encoding="utf8") as f:
               f.write("| Model | Rule checks passed | Median response, s | Peak RSS, GiB |\n")
               f.write("|---|---:|---:|---:|\n")
@@ -83,7 +83,7 @@ jobs:
         with:
           name: local-llm-bakeoff-2026-results
           path: |
-            reports/model-bakeoff-2026.json
+            reports/model-bakeoff-fewshot-2026.json
             reports/*-server.log
             llama-cpp-commit.txt
           retention-days: 10
