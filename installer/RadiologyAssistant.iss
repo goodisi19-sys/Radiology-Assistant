@@ -10,6 +10,7 @@ AppId=goodisi19-sys.RadiologyAssistant
 AppName=Radiology Assistant
 AppVersion={#AppVersion}
 AppPublisher=Radiology Assistant
+SourceDir=..
 DefaultDirName={localappdata}\Programs\RadiologyAssistant
 DefaultGroupName=Radiology Assistant
 UsePreviousAppDir=yes
