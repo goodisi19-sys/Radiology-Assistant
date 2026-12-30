@@ -1,5 +1,6 @@
 """Upgrade / reinstall regressions: versioned SQLite snapshots and glossary."""
 import json
+from contextlib import closing
 from pathlib import Path
 import sqlite3
 import tempfile
@@ -15,7 +16,7 @@ class UpgradeSafetyTests(unittest.TestCase):
         self.data = Path(self.temp.name) / "user-data"
         self.data.mkdir()
         self.version = Path(self.temp.name) / "build_version.json"
-        with sqlite3.connect(self.data / "radiology_library.sqlite3") as db:
+        with closing(sqlite3.connect(self.data / "radiology_library.sqlite3")) as db:
             db.execute("CREATE TABLE ai_chat_sessions(id INTEGER PRIMARY KEY, title TEXT)")
             db.execute("INSERT INTO ai_chat_sessions VALUES(1, 'Сохранённая история')")
             db.execute("CREATE TABLE verified_standards(id INTEGER PRIMARY KEY, content TEXT)")
@@ -32,7 +33,7 @@ class UpgradeSafetyTests(unittest.TestCase):
         self.assertEqual(current, "1.0.10")
         backups = list((self.data / "backups").glob("before-upgrade-*.sqlite3"))
         self.assertEqual(len(backups), 1)
-        with sqlite3.connect(backups[0]) as db:
+        with closing(sqlite3.connect(backups[0])) as db:
             self.assertEqual(db.execute("SELECT title FROM ai_chat_sessions").fetchone()[0], "Сохранённая история")
             self.assertEqual(db.execute("SELECT content FROM verified_standards").fetchone()[0], "Мой шаблон")
         finish_upgrade(self.data, current)
@@ -40,7 +41,7 @@ class UpgradeSafetyTests(unittest.TestCase):
         self.assertEqual(len(list((self.data / "backups").glob("*.sqlite3"))), 1)
         self.versioned("1.0.11")
         self.assertEqual(len(list((self.data / "backups").glob("*.sqlite3"))), 2)
-        with sqlite3.connect(self.data / "radiology_library.sqlite3") as db:
+        with closing(sqlite3.connect(self.data / "radiology_library.sqlite3")) as db:
             self.assertEqual(db.execute("SELECT value FROM app_settings WHERE key='ai_mode'").fetchone()[0], "Расширенный")
 
     def test_unpackaged_dev_mode_does_not_create_backup(self):
