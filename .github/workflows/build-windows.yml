@@ -29,13 +29,13 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
       - name: Quick formatting and slot contracts
-        run: python -m unittest -v test_slot_phrases test_report_format
+        run: python -m unittest -v test_slot_phrases test_report_format test_upgrade_safety
 
   build:
     # This branch already builds on push; do not duplicate its ZIP on PR events.
     needs: fast
     timeout-minutes: 55
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.head_ref == 'feature/safe-updates-remove-yandex-2026')
     runs-on: windows-latest
     env:
       PYTHONUTF8: "1"
@@ -86,9 +86,13 @@ jobs:
         run: python audit_library.py
       - name: Audit paragraph layout of all 497 protocols
         run: python audit_layouts.py
+      - name: Write build version for safe migrations
+        shell: pwsh
+        run: |
+          @{ version = '1.0.${{ github.run_number }}' } | ConvertTo-Json -Compress | Set-Content build_version.json -Encoding UTF8
       - name: Build portable executable
         run: |
-          pyinstaller --noconfirm --clean --onefile --windowed --hidden-import onnxruntime.capi.onnxruntime_pybind11_state --hidden-import tokenizers.tokenizers --copy-metadata onnxruntime --copy-metadata tokenizers --add-data "protocols.json.br.b64;." --add-data "quick_lines.json;." --add-data "protocols_extra.json;." --add-data "protocols_legacy.json;." --add-data "protocol_sources.json;." --add-data "protocol_source_map.json;." --add-data "drive_odt_01.json;." --add-data "drive_odt_02.json;." --add-data "drive_odt_03.json;." --add-data "drive_odt_04.json;." --add-data "drive_odt_05.json;." --add-data "drive_odt_06.json;." --add-data "drive_odt_07.json;." --add-data "drive_odt_08.json;." --add-data "drive_odt_09.json;." --add-data "drive_odt_10.json;." --add-data "drive_odt_11.json;." --add-data "drive_odt_12.json;." --add-data "drive_odt_13.json;." --add-data "drive_odt_14.json;." --add-data "drive_odt_15.json;." --add-data "drive_odt_16.json;." --add-data "drive_odt_17.json;." --add-data "drive_odt_18.json;." --add-data "spelling_data;spelling_data" --name RadiologyAssistant app.py
+          pyinstaller --noconfirm --clean --onefile --windowed --hidden-import onnxruntime.capi.onnxruntime_pybind11_state --hidden-import tokenizers.tokenizers --copy-metadata onnxruntime --copy-metadata tokenizers --add-data "protocols.json.br.b64;." --add-data "quick_lines.json;." --add-data "protocols_extra.json;." --add-data "protocols_legacy.json;." --add-data "protocol_sources.json;." --add-data "protocol_source_map.json;." --add-data "drive_odt_01.json;." --add-data "drive_odt_02.json;." --add-data "drive_odt_03.json;." --add-data "drive_odt_04.json;." --add-data "drive_odt_05.json;." --add-data "drive_odt_06.json;." --add-data "drive_odt_07.json;." --add-data "drive_odt_08.json;." --add-data "drive_odt_09.json;." --add-data "drive_odt_10.json;." --add-data "drive_odt_11.json;." --add-data "drive_odt_12.json;." --add-data "drive_odt_13.json;." --add-data "drive_odt_14.json;." --add-data "drive_odt_15.json;." --add-data "drive_odt_16.json;." --add-data "drive_odt_17.json;." --add-data "drive_odt_18.json;." --add-data "spelling_data;spelling_data" --add-data "build_version.json;." --exclude-module yandex_editor --name RadiologyAssistant app.py
       - name: Test packaged Windows executable
         shell: pwsh
         env:
@@ -151,24 +155,39 @@ jobs:
           Copy-Item performance-results.json package/
           python package_licenses.py
           Compress-Archive -Path package/* -DestinationPath RadiologyAssistant-HybridAI-run${{ github.run_id }}.zip
+      - name: Build per-user upgrade installer
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\\ISCC.exe'
+          if (!(Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed' }
+          }
+          if (!(Test-Path $iscc)) { throw 'Inno Setup compiler not found' }
+          & $iscc '/DAppVersion=1.0.${{ github.run_number }}' 'installer/RadiologyAssistant.iss'
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path 'installer-out/RadiologyAssistant-Setup.exe')) {
+            throw 'Windows upgrade installer build failed'
+          }
       - name: Upload build artifact
         id: artifact
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: RadiologyAssistant-Windows
-          path: RadiologyAssistant-HybridAI-run${{ github.run_id }}.zip
+          path: |
+            RadiologyAssistant-HybridAI-run${{ github.run_id }}.zip
+            installer-out/RadiologyAssistant-Setup.exe
           retention-days: 7
           if-no-files-found: error
 
       - name: Publish checked Windows ZIP
-        if: success()
+        if: success() && github.event_name == 'workflow_dispatch'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "hybridai-run${{ github.run_id }}"
-          gh release create $tag "RadiologyAssistant-HybridAI-run${{ github.run_id }}.zip" --target "${{ github.sha }}" --prerelease --title "Radiology Assistant HybridAI run ${{ github.run_id }}" --notes "Windows EXE passed packaged smoke tests. Published from the verified workflow run."
+          gh release create $tag "RadiologyAssistant-HybridAI-run${{ github.run_id }}.zip" "installer-out/RadiologyAssistant-Setup.exe" --target "${{ github.sha }}" --prerelease --title "Radiology Assistant HybridAI run ${{ github.run_id }}" --notes "Windows EXE passed packaged smoke tests. Setup upgrades in place and retains user AppData."
           if ($LASTEXITCODE -ne 0) { throw "ZIP publication failed" }
       - name: Require a downloadable build
         if: steps.artifact.outcome == 'failure' && github.event_name == 'pull_request'
