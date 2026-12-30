@@ -31,6 +31,20 @@ SYSTEM = (
     "разделяй смысловые фразы точкой с запятой; размеры через латинскую x. "
     "Методику исследования не переписывай."
 )
+
+EXAMPLES = """ПРИМЕРЫ РАБОТЫ. Обрати внимание на грамматику, а не повторяй сокращения.
+Ввод: л3-л4 дорз прот 3мм деформ дурал меш
+Вывод: На уровне L3-L4 определяется дорзальная протрузия межпозвонкового диска размером 3 мм; отмечается деформация дурального мешка.
+Ввод: с3-с4 медиан грыжа до 5мм без компр кореш
+Вывод: На уровне C3-C4 определяется медианная грыжа межпозвонкового диска размером до 5 мм; компрессия корешков не выявляется.
+Ввод: в бел вещ вис дол слева очаг т2 гипер 7x5мм без рест дифф
+Вывод: В белом веществе левой височной доли определяется гиперинтенсивный на T2 очаг размером 7x5 мм; ограничение диффузии отсутствует.
+Ввод: мед мениск перед рог гориз поврежд 1ст
+Вывод: В переднем роге медиального мениска определяется горизонтальное повреждение I степени.
+Ввод: киста почки слева 5мм без расширения члс
+Вывод: В левой почке определяется киста размером 5 мм; чашечно-лоханочная система не расширена.
+Новая задача: верни только готовую строку без заголовков, пояснений или копирования телеграфных слов."""
+
 CASES = [
     dict(id="spine-protrusion", area="МРТ поясничного позвоночника",
          text="л4-л5 дорз прот 4мм деформ дур меш",
@@ -112,7 +126,7 @@ def api(url, data=None, timeout=5):
     with urllib.request.urlopen(req, timeout=timeout) as response:
         return json.load(response)
 
-def benchmark(binary, model, name, cases, threads, log_dir):
+def benchmark(binary, model, name, cases, threads, log_dir, few_shot=False):
     port = free_port()
     logfile = log_dir / (name + "-server.log")
     cmd = [
@@ -147,7 +161,7 @@ def benchmark(binary, model, name, cases, threads, log_dir):
                 started = time.monotonic()
                 payload = {
                     "messages": [
-                        {"role": "system", "content": SYSTEM},
+                        {"role": "system", "content": SYSTEM + ("\n\n"+EXAMPLES if few_shot else "")},
                         {"role": "user", "content": "Контекст: "+case["area"]+
                          "\nСокращение: "+case["text"]+"\nТолько медицинский текст."},
                     ],
@@ -206,6 +220,7 @@ def main():
     parser.add_argument("--threads", type=int, default=2)
     parser.add_argument("--output", type=Path, default=Path("reports/model-bakeoff-2026.json"))
     parser.add_argument("--limit", type=int, default=12)
+    parser.add_argument("--few-shot", action="store_true")
     args = parser.parse_args()
     args.output.parent.mkdir(exist_ok=True, parents=True)
     metadata = {
@@ -215,7 +230,8 @@ def main():
         "ram_bytes": psutil.virtual_memory().total,
         "date_utc": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
         "server": str(args.server), "context_tokens": 2048,
-        "prompt": SYSTEM,
+        "prompt": SYSTEM + ("\n\n"+EXAMPLES if args.few_shot else ""),
+        "few_shot": args.few_shot,
         "note": "GitHub Actions Linux is NOT the user's Windows i7 workstation.",
     }
     results = {"environment": metadata, "models": []}
@@ -223,7 +239,7 @@ def main():
         for name, file in (("LFM3-1.7B Q4_K_M", args.lfm), ("Qwen3.5-2B Q4_K_M", args.qwen)):
             try:
                 result = benchmark(args.server, file, name.split()[0].replace(".","-"),
-                                   CASES[:args.limit], args.threads, args.output.parent)
+                                   CASES[:args.limit], args.threads, args.output.parent, args.few_shot)
             except Exception as exc:
                 result = {"model": name, "error": str(exc), "answers": []}
             result["model"] = name
