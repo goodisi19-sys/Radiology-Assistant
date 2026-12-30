@@ -1,4 +1,4 @@
-name: Test contextual autocomplete with multilingual ONNX reranker
+name: Test contextual autocomplete with multilingual ONNX reranker base
 on:
   push:
     branches:
@@ -34,22 +34,22 @@ jobs:
       - name: Download quantized CPU semantic reranker
         run: |
           mkdir -p /tmp/reranker
-          hf download Horizon-Labs/multilingual-reranker-small \
+          hf download Horizon-Labs/multilingual-reranker-base \
             tokenizer.json onnx/model_quantized.onnx --local-dir /tmp/reranker
           ls -lh /tmp/reranker/onnx/model_quantized.onnx /tmp/reranker/tokenizer.json
       - name: Rank original retrieval shortlist versus ONNX semantic model
         run: |
           python tools/benchmark_context_reranker_2026.py \
             --model-dir /tmp/reranker --limit 80 --threads 2 \
-            --output reports/reranker-autocomplete-2026.json
+            --output reports/reranker-autocomplete-base-2026.json
       - name: Summarize
         if: always()
         shell: bash
         run: |
-          if [ -f reports/reranker-autocomplete-2026.json ]; then
+          if [ -f reports/reranker-autocomplete-base-2026.json ]; then
             python - <<'PY'
           import json, os
-          x=json.load(open("reports/reranker-autocomplete-2026.json", encoding="utf-8"))
+          x=json.load(open("reports/reranker-autocomplete-base-2026.json", encoding="utf-8"))
           with open(os.environ["GITHUB_STEP_SUMMARY"],"a",encoding="utf-8") as f:
               f.write("## Radiology autocomplete reranker CPU benchmark\n\n")
               f.write("Baseline: "+str(x["baseline"])+"\n\n")
@@ -62,7 +62,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: autocomplete-reranker-2026-results
-          path: reports/reranker-autocomplete-2026.json
+          name: autocomplete-reranker-base-2026-results
+          path: reports/reranker-autocomplete-base-2026.json
           retention-days: 10
           if-no-files-found: warn
