@@ -14,7 +14,7 @@ Portable Windows desktop editor for MRI reports, with a searchable phrase librar
 The GitHub Actions workflow builds a Windows executable on a Windows runner. Open **Actions → Build Windows app**, then download the `RadiologyAssistant-Windows` artifact from the completed run. Extract the ZIP and run `RadiologyAssistant.exe`.
 
 ## First launch
-Use **Library → Import templates** and select DOCX/TXT files or a ZIP archive containing them. The local phrase database is created beside the executable (or in the user's application data folder when running a one-file build).
+Use **Library → Import templates** and select DOCX/TXT files or a ZIP archive containing them. In the Windows EXE build, the local phrase database and history live in the user's application-data directory, not beside the EXE.
 
 ## Privacy
 Do not import identifiable patient reports. Use de-identified templates only. The application stores its phrase database locally; do not share that database if it contains patient information. Keep this repository private if you add any clinical materials.
@@ -86,3 +86,18 @@ DOC-конвертация сохранена в воспроизводимом 
 Гибридная сборка: модели восстанавливаются `python tools/prepare_hybrid_models.py`; затем `python benchmark_hybrid.py` и `python benchmark_hybrid_gui.py`. Обучение только по подтверждённым действиям.
 
 Автоматическая справка по редким медицинским терминам использует скрытый Qt WebEngine и только www.google.com. Сетевой сервис отделён от локальных моделей; его можно отключить во вкладке Google. Непроверенные ответы не обучают модели. Ограничения и проверка конфиденциальности: GOOGLE_TERM_AUDIT.md.
+
+## Обновление Windows
+
+При ручной сборке в Actions сохраняется переносимый ZIP и создаётся
+`RadiologyAssistant-Setup.exe` (Inno Setup, без административных прав).
+Повторный запуск установщика новой версии обновляет файлы в той же папке;
+личная SQLite-база, история, шаблоны, настройки и словарь хранятся отдельно
+в AppData и не затрагиваются установщиком. Перед миграцией первой загрузки
+нового build создаётся SQLite backup. Пользователь открывает каталог данных
+через «Библиотека → Открыть папку данных и истории». Подробнее: USER_GUIDE.md.
+
+Gemma 4 E2B остаётся отдельным экспериментом: опубликованные испытания
+обнаружили много отклонённых ответов и не доказали её пригодность для
+автоматической генерации клинического текста. Рабочий движок остаётся локальным
+и не требует GGUF-модели.
