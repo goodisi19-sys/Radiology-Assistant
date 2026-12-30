@@ -1,0 +1,99 @@
+name: RAD experimental Windows package smoke
+on:
+  push:
+    branches: [experiment/dot-context-package-2026-12-30]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rad-package-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  package-smoke:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install existing pinned dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Verify and restore bundled repository data
+        run: |
+          python tools/prepare_hybrid_models.py
+          python prepare_catalog.py
+          python check_catalog.py
+      - name: Verify source opt-in and formatting contracts
+        run: python -m unittest -v test_source_transition_runtime test_source_transition_ranker test_gui_source_transition test_report_format test_slot_phrases
+      - name: Build isolated console worker
+        run: |
+          pyinstaller --noconfirm --clean --onedir --console --hidden-import onnxruntime.capi.onnxruntime_pybind11_state --hidden-import tokenizers.tokenizers --copy-metadata onnxruntime --copy-metadata tokenizers --name RadiologyNeuralWorker hybrid_worker.py
+      - name: Copy existing verified runtime assets
+        shell: pwsh
+        run: |
+          Copy-Item models dist/models -Recurse
+          Copy-Item model-lock.json dist/
+      - name: Probe compiled inference worker
+        run: python tools/probe_worker.py dist
+      - name: Build actual Windows executable
+        run: |
+          pyinstaller --noconfirm --clean --onefile --windowed --hidden-import onnxruntime.capi.onnxruntime_pybind11_state --hidden-import tokenizers.tokenizers --copy-metadata onnxruntime --copy-metadata tokenizers --add-data "protocols.json.br.b64;." --add-data "quick_lines.json;." --add-data "protocols_extra.json;." --add-data "protocols_legacy.json;." --add-data "protocol_sources.json;." --add-data "protocol_source_map.json;." --add-data "drive_odt_01.json;." --add-data "drive_odt_02.json;." --add-data "drive_odt_03.json;." --add-data "drive_odt_04.json;." --add-data "drive_odt_05.json;." --add-data "drive_odt_06.json;." --add-data "drive_odt_07.json;." --add-data "drive_odt_08.json;." --add-data "drive_odt_09.json;." --add-data "drive_odt_10.json;." --add-data "drive_odt_11.json;." --add-data "drive_odt_12.json;." --add-data "drive_odt_13.json;." --add-data "drive_odt_14.json;." --add-data "drive_odt_15.json;." --add-data "drive_odt_16.json;." --add-data "drive_odt_17.json;." --add-data "drive_odt_18.json;." --add-data "spelling_data;spelling_data" --name RadiologyAssistant app.py
+      - name: Test actual packaged Windows executable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $checks = [ordered]@{'--smoke-test'='exe-smoke.json'; '--browser-smoke-test'='browser-smoke.json'; '--source-transition-smoke-test'='source-transition-smoke.json'}
+          foreach ($check in $checks.GetEnumerator()) {
+            $result = Join-Path $PWD $check.Value
+            $process = Start-Process dist/RadiologyAssistant.exe -ArgumentList @($check.Key, ('"' + $result + '"')) -PassThru
+            if (!$process.WaitForExit(180000)) { $process.Kill(); throw ('Packaged smoke timeout: ' + $check.Key) }
+            if ($process.ExitCode -ne 0 -or !(Test-Path $result)) {
+              if (Test-Path "$result.error.txt") { Get-Content "$result.error.txt" }
+              throw ('Packaged smoke failed: ' + $check.Key)
+            }
+            Get-Content $result
+          }
+          $specific = Get-Content source-transition-smoke.json | ConvertFrom-Json
+          if ($specific.packaged_source_transition_editor -ne 'ok' -or $specific.tests_run -ne 1 -or !$specific.actual_tab -or !$specific.disabled_restores_baseline) { throw 'Opt-in packaged assertion missing' }
+      - name: Package verified experimental build (no release)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path package | Out-Null
+          Copy-Item dist/RadiologyAssistant.exe package/
+          Copy-Item dist/models package/models -Recurse
+          Copy-Item dist/RadiologyNeuralWorker package/RadiologyNeuralWorker -Recurse
+          Copy-Item model-lock.json, USER_GUIDE.md, exe-smoke.json, browser-smoke.json, source-transition-smoke.json package/
+          Copy-Item research/dot_context_2026_12_30/OPTIN_INTEGRATION.md, research/dot_context_2026_12_30/production-optin-results.json package/
+          Copy-Item spelling_data/README_ru_RU.txt package/DICTIONARY-LICENSE.txt
+          Copy-Item spelling_data/LICENSE-spylls.txt package/
+          python package_licenses.py
+          if ($LASTEXITCODE -ne 0) { throw 'License package failed' }
+          @'
+          Experimental portable Radiology Assistant. Run RadiologyAssistant.exe.
+          The new source-transition ranking is OFF by default.
+          It ranks existing library suggestions, not medical diagnoses.
+          Test with synthetic documents first; do not overwrite the working installation.
+          This archive contains only public checked-in project assets; never upload user data.
+          '@ | Set-Content package/EXPERIMENTAL-README.txt -Encoding UTF8
+          Compress-Archive -Path package/* -DestinationPath RAD-Assist-optin-verified.zip
+          $hash = (Get-FileHash RAD-Assist-optin-verified.zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  RAD-Assist-optin-verified.zip" | Set-Content RAD-Assist-optin-verified.sha256.txt -Encoding UTF8
+          Get-Content RAD-Assist-optin-verified.sha256.txt
+      - name: Upload smoke-tested experimental artifact only
+        uses: actions/upload-artifact@v4
+        with:
+          name: RAD-Assist-optin-verified
+          path: |
+            RAD-Assist-optin-verified.zip
+            RAD-Assist-optin-verified.sha256.txt
+            exe-smoke.json
+            browser-smoke.json
+            source-transition-smoke.json
+          retention-days: 7
+          if-no-files-found: error

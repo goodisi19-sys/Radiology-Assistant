@@ -1475,6 +1475,14 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(f"Слов: {words}   |   Символов: {len(self.editor.toPlainText())}")
 
 if __name__ == "__main__":
+    if len(sys.argv)==3 and sys.argv[1]=='--source-transition-smoke-test':
+        try:
+            from source_transition_smoke import run
+            run(sys.argv[2])
+        except Exception:
+            import traceback
+            Path(sys.argv[2]+'.error.txt').write_text(traceback.format_exc(),encoding='utf8');os._exit(1)
+        sys.exit(0)
     if len(sys.argv)==3 and sys.argv[1]=='--browser-smoke-test':
         try:
             from browser_smoke import run

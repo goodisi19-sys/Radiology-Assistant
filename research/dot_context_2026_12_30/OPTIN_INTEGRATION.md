@@ -18,3 +18,11 @@ Passed separately: 17 runtime/protected cases, 42 prior focused tests, actual Qt
 ## Reproduction
 
 Run `prepare_catalog.py`, extract the two checked-in model asset archives into `models/`, use requirements.txt, `QT_QPA_PLATFORM=offscreen python tools/run_full_tests.py` on Linux. For focused tests: `python -m unittest test_source_transition_runtime test_source_transition_ranker test_gui_source_transition`. Full source-probe fixture (local only) generation documented in README.md; call `python research/dot_context_2026_12_30/measure_production_optin.py ABS_FIXTURE ABS_OUTPUT`. Do not commit generated fixture or patient data. Windows packaging/run and independent clinician evaluation still required before default activation or release.
+
+## Windows exact-source CI (completed)
+
+[Windows CI run 52826269783](https://github.com/goodisi19-sys/Radiology-Assistant/actions/runs/52826269783), exact source commit `769b21ade71145f57820aada9937835d2e15f1a7`, succeeded: 18/18 targeted tests (17.917 s) and 252/252 full suite (744.164 s). Qt timer maximum gap during one-time opt-in activation was 281.96 ms in the targeted run and 125.1 ms in the full run. Earlier Linux full 240/240 (before final small changes and extra test discovery); final focused 18/18. These are engineering checks, not medical validation or a physical workstation performance guarantee.
+
+## Separate EXE acceptance workflow
+
+The package-only branch adds a frozen `--source-transition-smoke-test` entry point that reuses the already-tested synthetic Qt editor path with isolated temporary user data. It does not change ordinary startup or the tested ranking algorithm. The branch-only workflow compiles the existing CPU worker and portable executable, runs the established full EXE smoke test, browser dispatch test without external requests, and new packaged opt-in editor test. It uploads a ZIP and SHA-256 only after success, with read-only repository permissions and no GitHub release or edits to main. No user database or draft is packaged.
