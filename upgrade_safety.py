@@ -6,6 +6,7 @@ No installer or uninstaller is allowed to remove these files.
 from __future__ import annotations
 
 import datetime as dt
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -44,8 +45,8 @@ def prepare_upgrade(data_directory, version_resource):
         target = backups / ("before-upgrade-" + suffix + ".sqlite3")
         staging = target.with_suffix(".sqlite3.tmp")
         try:
-            with sqlite3.connect(str(db)) as original:
-                with sqlite3.connect(str(staging)) as snapshot:
+            with closing(sqlite3.connect(str(db))) as original:
+                with closing(sqlite3.connect(str(staging))) as snapshot:
                     original.backup(snapshot)
                     result = snapshot.execute("PRAGMA quick_check").fetchone()
                     if not result or result[0] != "ok":
