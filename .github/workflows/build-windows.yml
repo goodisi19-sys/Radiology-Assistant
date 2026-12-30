@@ -32,7 +32,7 @@ jobs:
         run: python -m unittest -v test_slot_phrases test_report_format test_upgrade_safety
 
   build:
-    # This branch already builds on push; do not duplicate its ZIP on PR events.
+    # Full build runs on manual dispatch and on the safe-upgrade feature PR.
     needs: fast
     timeout-minutes: 55
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.head_ref == 'feature/safe-updates-remove-yandex-2026')
@@ -158,12 +158,18 @@ jobs:
       - name: Build per-user upgrade installer
         shell: pwsh
         run: |
-          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\\ISCC.exe'
-          if (!(Test-Path $iscc)) {
+          $locations = @(
+            (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'),
+            (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 7\ISCC.exe'),
+            (Join-Path ${env:ProgramFiles} 'Inno Setup 7\ISCC.exe')
+          )
+          $iscc = $locations | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (!$iscc) {
             choco install innosetup -y --no-progress
             if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed' }
+            $iscc = $locations | Where-Object { Test-Path $_ } | Select-Object -First 1
           }
-          if (!(Test-Path $iscc)) { throw 'Inno Setup compiler not found' }
+          if (!$iscc) { throw 'Inno Setup compiler not found' }
           & $iscc '/DAppVersion=1.0.${{ github.run_number }}' 'installer/RadiologyAssistant.iss'
           if ($LASTEXITCODE -ne 0 -or !(Test-Path 'installer-out/RadiologyAssistant-Setup.exe')) {
             throw 'Windows upgrade installer build failed'
