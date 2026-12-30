@@ -1,0 +1,39 @@
+{
+  "scope": "source-backed retrieval probe; no gold phrase inserted in prior lines; natural preceding report lines only; includes retrieval misses; not clinical validation; source already indexed",
+  "repo": "755b9e9ffcf23d81c8d2fb3d16b3946cb66ea006",
+  "considered": 180,
+  "missing_gold": 0,
+  "index_stats": {
+    "fts5": true,
+    "sources": 145,
+    "windows": 42246,
+    "unique_phrases": 1642,
+    "sync_ms": 881.1082619995432,
+    "index_bytes": 17747968
+  },
+  "lexical": {
+    "n": 180,
+    "top1": 118,
+    "top3": 171,
+    "mrr": 0.8058
+  },
+  "document_additive": {
+    "n": 180,
+    "top1": 110,
+    "top3": 170,
+    "mrr": 0.7825
+  },
+  "document_only": {
+    "n": 180,
+    "top1": 100,
+    "top3": 169,
+    "mrr": 0.7453
+  },
+  "improved": 7,
+  "worsened": 21,
+  "document_score_ms": {
+    "median": 0.095,
+    "p95": 0.453
+  },
+  "unique_sources": 86
+}

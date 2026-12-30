@@ -1,0 +1,4 @@
+models/
+*fixture.json
+*.log
+__pycache__/

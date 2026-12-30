@@ -1,0 +1,28 @@
+{
+  "scope": "Production bundled library; source-transition table from template prior lines; known-library mode allows actual source already in index, leave-source mode excludes that source from transition evidence only (same candidate list). Both source-backed not clinical validation; exact two consecutive prior lines; fact-counter equality vs incumbent suffix; fixed threshold, no fit on test. No production change.",
+  "lexical": {
+    "n": 1200,
+    "top1": 548,
+    "top3": 946,
+    "mrr": 0.6357
+  },
+  "known_library": {
+    "n": 1200,
+    "top1": 671,
+    "top3": 985,
+    "mrr": 0.7006
+  },
+  "leave_source": {
+    "n": 1200,
+    "top1": 565,
+    "top3": 950,
+    "mrr": 0.6445
+  },
+  "known_improved": 149,
+  "known_worsened": 19,
+  "leave_improved": 40,
+  "leave_worsened": 30,
+  "known_median_ms": 1.862,
+  "known_p95_ms": 11.412,
+  "leave_median_ms": 1.488
+}

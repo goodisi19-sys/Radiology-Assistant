@@ -1,0 +1,35 @@
+{
+  "scope": "Production library 497 templates, real typed prefix to cursor, prior source lines without target. Exact matching two prior lines, unique candidate, exact active prefix, same trust/category, protected suffix equality vs incumbent, no new text. Excluded source from transition evidence in leave mode. Not clinical validation; source already in candidate index.",
+  "build_ms": 567.78,
+  "transition_keys": 13519,
+  "lexical": {
+    "n": 1200,
+    "top1": 641,
+    "top3": 1023,
+    "mrr": 0.7001
+  },
+  "known_library": {
+    "n": 1200,
+    "top1": 755,
+    "top3": 1046,
+    "mrr": 0.757
+  },
+  "leave_source": {
+    "n": 1200,
+    "top1": 666,
+    "top3": 1027,
+    "mrr": 0.7127
+  },
+  "known_improved": 118,
+  "known_worsened": 5,
+  "leave_improved": 35,
+  "leave_worsened": 14,
+  "known_median_ms": 0.204,
+  "known_p95_ms": 0.585,
+  "leave_median_ms": 0.191,
+  "protected_suffix_violations_in_changed_top1": 0,
+  "changed_top1": {
+    "known": 124,
+    "leave": 52
+  }
+}

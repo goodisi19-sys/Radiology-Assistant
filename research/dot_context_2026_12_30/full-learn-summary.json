@@ -1,0 +1,244 @@
+{
+  "scope": "proof of concept: existing library shortlist, train/validation/test separated by source ID and exact context/gold phrase overlap excluded from train. Same indexed library; not independent clinical validation. No changes to app. Top 8, missing gold counted as failure. Ranker latency excludes extraction and ONNX.",
+  "sizes": {
+    "train": 485,
+    "validation": 250,
+    "test": 213
+  },
+  "validation_baseline": {
+    "n": 250,
+    "top1": 129,
+    "top3": 208,
+    "mrr": 0.687,
+    "improved": 0,
+    "worsened": 0,
+    "ranker_only_median_ms": 0.0003
+  },
+  "test_baseline": {
+    "n": 213,
+    "top1": 105,
+    "top3": 173,
+    "mrr": 0.6632,
+    "improved": 0,
+    "worsened": 0,
+    "ranker_only_median_ms": 0.0003
+  },
+  "models": {
+    "features_only": {
+      "validation_gate": 0.15,
+      "validation": {
+        "n": 250,
+        "top1": 132,
+        "top3": 203,
+        "mrr": 0.6894,
+        "improved": 39,
+        "worsened": 32,
+        "ranker_only_median_ms": 0.1538
+      },
+      "test": {
+        "n": 213,
+        "top1": 96,
+        "top3": 169,
+        "mrr": 0.6361,
+        "improved": 23,
+        "worsened": 29,
+        "ranker_only_median_ms": 0.1242
+      },
+      "training_pairs": 3026,
+      "validation_trials": [
+        [
+          0,
+          {
+            "n": 250,
+            "top1": 121,
+            "top3": 199,
+            "mrr": 0.6587,
+            "improved": 51,
+            "worsened": 60,
+            "ranker_only_median_ms": 0.1566
+          }
+        ],
+        [
+          0.15,
+          {
+            "n": 250,
+            "top1": 132,
+            "top3": 203,
+            "mrr": 0.6894,
+            "improved": 39,
+            "worsened": 32,
+            "ranker_only_median_ms": 0.1538
+          }
+        ],
+        [
+          0.4,
+          {
+            "n": 250,
+            "top1": 128,
+            "top3": 200,
+            "mrr": 0.6784,
+            "improved": 17,
+            "worsened": 16,
+            "ranker_only_median_ms": 0.1476
+          }
+        ],
+        [
+          0.8,
+          {
+            "n": 250,
+            "top1": 129,
+            "top3": 207,
+            "mrr": 0.6858,
+            "improved": 4,
+            "worsened": 4,
+            "ranker_only_median_ms": 0.1217
+          }
+        ],
+        [
+          1.2,
+          {
+            "n": 250,
+            "top1": 129,
+            "top3": 208,
+            "mrr": 0.6863,
+            "improved": 1,
+            "worsened": 1,
+            "ranker_only_median_ms": 0.126
+          }
+        ],
+        [
+          2.0,
+          {
+            "n": 250,
+            "top1": 129,
+            "top3": 208,
+            "mrr": 0.687,
+            "improved": 0,
+            "worsened": 0,
+            "ranker_only_median_ms": 0.1235
+          }
+        ],
+        [
+          100.0,
+          {
+            "n": 250,
+            "top1": 129,
+            "top3": 208,
+            "mrr": 0.687,
+            "improved": 0,
+            "worsened": 0,
+            "ranker_only_median_ms": 0.1245
+          }
+        ]
+      ]
+    },
+    "features_plus_rubert": {
+      "validation_gate": 0.4,
+      "validation": {
+        "n": 250,
+        "top1": 136,
+        "top3": 208,
+        "mrr": 0.7044,
+        "improved": 24,
+        "worsened": 12,
+        "ranker_only_median_ms": 0.147
+      },
+      "test": {
+        "n": 213,
+        "top1": 105,
+        "top3": 172,
+        "mrr": 0.664,
+        "improved": 17,
+        "worsened": 13,
+        "ranker_only_median_ms": 0.124
+      },
+      "training_pairs": 3026,
+      "validation_trials": [
+        [
+          0,
+          {
+            "n": 250,
+            "top1": 122,
+            "top3": 200,
+            "mrr": 0.6636,
+            "improved": 47,
+            "worsened": 52,
+            "ranker_only_median_ms": 0.1547
+          }
+        ],
+        [
+          0.15,
+          {
+            "n": 250,
+            "top1": 133,
+            "top3": 200,
+            "mrr": 0.6894,
+            "improved": 38,
+            "worsened": 32,
+            "ranker_only_median_ms": 0.1553
+          }
+        ],
+        [
+          0.4,
+          {
+            "n": 250,
+            "top1": 136,
+            "top3": 208,
+            "mrr": 0.7044,
+            "improved": 24,
+            "worsened": 12,
+            "ranker_only_median_ms": 0.147
+          }
+        ],
+        [
+          0.8,
+          {
+            "n": 250,
+            "top1": 130,
+            "top3": 208,
+            "mrr": 0.689,
+            "improved": 4,
+            "worsened": 3,
+            "ranker_only_median_ms": 0.1203
+          }
+        ],
+        [
+          1.2,
+          {
+            "n": 250,
+            "top1": 129,
+            "top3": 208,
+            "mrr": 0.6863,
+            "improved": 1,
+            "worsened": 1,
+            "ranker_only_median_ms": 0.1231
+          }
+        ],
+        [
+          2.0,
+          {
+            "n": 250,
+            "top1": 130,
+            "top3": 208,
+            "mrr": 0.689,
+            "improved": 1,
+            "worsened": 0,
+            "ranker_only_median_ms": 0.1209
+          }
+        ],
+        [
+          100.0,
+          {
+            "n": 250,
+            "top1": 129,
+            "top3": 208,
+            "mrr": 0.687,
+            "improved": 0,
+            "worsened": 0,
+            "ranker_only_median_ms": 0.1213
+          }
+        ]
+      ]
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "scope": "Source-backed retrospective ranking probe; not unseen-source or clinical validation",
+  "sample": 119,
+  "baseline": {
+    "n": 119,
+    "top1": 0.7394957983193278,
+    "top3": 0.9663865546218487,
+    "mrr": 0.8553221288515406
+  },
+  "document_context": {
+    "n": 119,
+    "top1": 0.9411764705882353,
+    "top3": 1.0,
+    "mrr": 0.9705882352941176
+  },
+  "improved": 25,
+  "worsened": 0,
+  "unchanged": 94,
+  "score_latency_ms": {
+    "median": 0.0381,
+    "p95": 0.1599
+  },
+  "index_stats": {
+    "fts5": true,
+    "sources": 145,
+    "windows": 42246,
+    "unique_phrases": 1642,
+    "sync_ms": 837.1422660002281,
+    "index_bytes": 17747968
+  },
+  "clinical_safety_note": "A higher source match is not evidence of clinical correctness; conflicting details must abstain."
+}

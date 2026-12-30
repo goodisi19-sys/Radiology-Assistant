@@ -1,0 +1,10 @@
+# CPU PyTorch install from official index first: torch==2.6.0
+brotli==1.1.0
+rapidfuzz==3.12.2
+onnxruntime==1.23.2
+tokenizers==0.22.1
+numpy==2.2.6
+transformers==4.57.6
+onnx
+safetensors
+scikit-learn==1.6.1

@@ -1,0 +1,60 @@
+{
+  "name": "tiny-retriever-int8",
+  "scope": "Same 180 source-backed queries, top-8 shortlist, not medical validation. No target phrase inserted into preceding lines. Scores never applied to prod. Fusion adds [0,.5] to original lexical score; not tuned.",
+  "metrics": {
+    "lexical": {
+      "n": 180,
+      "top1": 118,
+      "top3": 171,
+      "mrr": 0.8058
+    },
+    "model_only_context": {
+      "n": 180,
+      "top1": 71,
+      "top3": 164,
+      "mrr": 0.6477
+    },
+    "model_only_prior": {
+      "n": 180,
+      "top1": 59,
+      "top3": 159,
+      "mrr": 0.6068
+    },
+    "fusion_context": {
+      "n": 180,
+      "top1": 105,
+      "top3": 168,
+      "mrr": 0.7615
+    },
+    "fusion_prior": {
+      "n": 180,
+      "top1": 88,
+      "top3": 170,
+      "mrr": 0.7118
+    }
+  },
+  "latency_ms": {
+    "context": {
+      "median": 0.303,
+      "p95": 0.559
+    },
+    "prior": {
+      "median": 0.817,
+      "p95": 1.458
+    }
+  },
+  "improved": {
+    "lexical": 0,
+    "model_only_context": 26,
+    "model_only_prior": 24,
+    "fusion_context": 29,
+    "fusion_prior": 29
+  },
+  "worsened": {
+    "lexical": 0,
+    "model_only_context": 80,
+    "model_only_prior": 96,
+    "fusion_context": 46,
+    "fusion_prior": 66
+  }
+}

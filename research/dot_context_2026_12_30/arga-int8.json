@@ -1,0 +1,60 @@
+{
+  "name": "arga-int8",
+  "scope": "Same 180 source-backed queries, top-8 shortlist, not medical validation. No target phrase inserted into preceding lines. Scores never applied to prod. Fusion adds [0,.5] to original lexical score; not tuned.",
+  "metrics": {
+    "lexical": {
+      "n": 180,
+      "top1": 118,
+      "top3": 171,
+      "mrr": 0.8058
+    },
+    "model_only_context": {
+      "n": 180,
+      "top1": 68,
+      "top3": 163,
+      "mrr": 0.6293
+    },
+    "model_only_prior": {
+      "n": 180,
+      "top1": 72,
+      "top3": 162,
+      "mrr": 0.6438
+    },
+    "fusion_context": {
+      "n": 180,
+      "top1": 99,
+      "top3": 168,
+      "mrr": 0.742
+    },
+    "fusion_prior": {
+      "n": 180,
+      "top1": 97,
+      "top3": 171,
+      "mrr": 0.7367
+    }
+  },
+  "latency_ms": {
+    "context": {
+      "median": 23.517,
+      "p95": 79.942
+    },
+    "prior": {
+      "median": 24.083,
+      "p95": 80.987
+    }
+  },
+  "improved": {
+    "lexical": 0,
+    "model_only_context": 26,
+    "model_only_prior": 33,
+    "fusion_context": 28,
+    "fusion_prior": 34
+  },
+  "worsened": {
+    "lexical": 0,
+    "model_only_context": 96,
+    "model_only_prior": 86,
+    "fusion_context": 56,
+    "fusion_prior": 57
+  }
+}
