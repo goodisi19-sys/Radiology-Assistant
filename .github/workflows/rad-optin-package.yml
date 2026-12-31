@@ -1,7 +1,7 @@
 name: RAD experimental Windows package smoke
 on:
   push:
-    branches: [experiment/dot-folder-import-2026-12-31]
+    branches: [experiment/dot-folder-import-fix-2026-12-31]
   workflow_dispatch:
 permissions:
   contents: read
@@ -63,7 +63,7 @@ jobs:
           $specific = Get-Content source-transition-smoke.json | ConvertFrom-Json
           if ($specific.packaged_source_transition_editor -ne 'ok' -or $specific.tests_run -ne 1 -or !$specific.actual_tab -or !$specific.disabled_restores_baseline) { throw 'Opt-in packaged assertion missing' }
           $import = Get-Content template-import-smoke.json | ConvertFrom-Json
-          if ($import.packaged_template_import_editor -ne 'ok' -or $import.tests_run -ne 4 -or !$import.folder_import -or !$import.exact_duplicate_confirmation -or !$import.draft_unchanged) { throw 'Packaged template import assertion missing' }
+          if ($import.packaged_template_import_editor -ne 'ok' -or $import.tests_run -ne 6 -or !$import.folder_import -or !$import.exact_duplicate_confirmation -or !$import.draft_unchanged -or !$import.persistent_selection -or !$import.unknown_modality_isolated) { throw 'Packaged template import assertion missing' }
       - name: Verify ordinary EXE launch and isolate all mutable profile data
         run: python tools/probe_profile_isolation.py dist
       - name: Package verified experimental build (no release)
@@ -91,19 +91,20 @@ jobs:
           CT and MR can be grouped independently. No cloud services are used by import.
           DOCX, ODT, RTF, TXT, text PDFs and ZIP are supported; binary DOC needs conversion; scanned PDFs need OCR outside this tool.
           Imports and confirmed deletions create a local backup. Variants remain untouched.
+          Explicit exclusions survive category changes; choose either same-batch copy. Unknown modality stays unresolved.
           This archive contains only public checked-in project assets; never upload user data.
           '@ | Set-Content package/EXPERIMENTAL-README.txt -Encoding UTF8
-          Compress-Archive -Path package/* -DestinationPath RAD-Assist-folder-import-verified.zip
-          $hash = (Get-FileHash RAD-Assist-folder-import-verified.zip -Algorithm SHA256).Hash.ToLower()
-          "$hash  RAD-Assist-folder-import-verified.zip" | Set-Content RAD-Assist-folder-import-verified.sha256.txt -Encoding UTF8
-          Get-Content RAD-Assist-folder-import-verified.sha256.txt
+          Compress-Archive -Path package/* -DestinationPath RAD-Assist-folder-import-fix-verified.zip
+          $hash = (Get-FileHash RAD-Assist-folder-import-fix-verified.zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  RAD-Assist-folder-import-fix-verified.zip" | Set-Content RAD-Assist-folder-import-fix-verified.sha256.txt -Encoding UTF8
+          Get-Content RAD-Assist-folder-import-fix-verified.sha256.txt
       - name: Upload smoke-tested experimental artifact only
         uses: actions/upload-artifact@v4
         with:
-          name: RAD-Assist-folder-import-verified
+          name: RAD-Assist-folder-import-fix-verified
           path: |
-            RAD-Assist-folder-import-verified.zip
-            RAD-Assist-folder-import-verified.sha256.txt
+            RAD-Assist-folder-import-fix-verified.zip
+            RAD-Assist-folder-import-fix-verified.sha256.txt
             exe-smoke.json
             browser-smoke.json
             source-transition-smoke.json

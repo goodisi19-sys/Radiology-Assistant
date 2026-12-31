@@ -15,7 +15,7 @@ class ImportCancelled(Exception):pass
 
 @dataclass(frozen=True)
 class ParsedTemplate:
-    title:str; folder:str; source:str; content:str=''; category:str=''; modality:str=''; status:str='new'; detail:str=''
+    title:str; folder:str; source:str; content:str=''; category:str=''; modality:str=''; status:str='new'; detail:str=''; duplicate_kind:str=''
 
 
 def canonical(text):
@@ -158,12 +158,12 @@ def scan(paths, progress=None):
 
 def existing_rows(library):
     return library.db.execute('''SELECT t.id,t.title,t.category,t.source,t.content,COALESCE(l.content,t.content),
-        COALESCE(f.folder_path,t.category),COALESCE(l.kind,''),COALESCE(m.modality,'') FROM templates t
+        COALESCE(f.folder_path,t.category),COALESCE(l.kind,''),m.modality FROM templates t
         LEFT JOIN template_folders f ON f.template_id=t.id
         LEFT JOIN template_layouts l ON l.template_id=t.id AND l.original_digest=raw_digest(t.content)
         LEFT JOIN template_import_meta m ON m.template_id=t.id ORDER BY t.id''').fetchall()
 
-def row_mode(row):return row[8] or infer_modality(row[6]+' '+row[1]+' '+row[4][:800])
+def row_mode(row):return row[8] if row[8] is not None else infer_modality(row[6]+' '+row[1]+' '+row[4][:800])
 
 def row_key(row):return (canonical(row[4]),canonical(row[5]),row[2],row_mode(row))
 
@@ -183,6 +183,8 @@ def infer_category(library,folder,title,content):
             if any(term in low for term in terms):return label
     return 'Другие исследования'
 
+def planned_key(row):return (canonical(row.content),canonical(row.content),row.category,row.modality)
+
 def prepare(library,parsed,mode_override='',category_override=''):
     current={row_key(r) for r in existing_rows(library)};planned=set();out=[]
     for row in parsed:
@@ -195,8 +197,10 @@ def prepare(library,parsed,mode_override='',category_override=''):
         if parts and parts[0].casefold()==category.casefold():parts=parts[1:]
         folder='/'.join([prefix,category]+parts)
         key=(canonical(row.content),canonical(row.content),category,mode)
-        if key in current or key in planned:out.append(replace(row,folder=folder,category=category,modality=mode,status='duplicate',detail='Полное совпадение текста, области и вида исследования'))
-        else:out.append(replace(row,folder=folder,category=category,modality=mode,status='new',detail=''));planned.add(key)
+        if key in current or key in planned:
+            kind='database' if key in current else 'batch'
+            out.append(replace(row,folder=folder,category=category,modality=mode,status='duplicate',duplicate_kind=kind,detail='Полное совпадение с базой' if kind=='database' else 'Полное совпадение с другим выбранным файлом: можно выбрать предпочтительную копию'))
+        else:out.append(replace(row,folder=folder,category=category,modality=mode,status='new',detail='',duplicate_kind=''));planned.add(key)
     return out
 
 def import_selected(library,rows):

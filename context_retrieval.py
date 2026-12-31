@@ -34,7 +34,11 @@ class ContextIndex:
         imported={}
         if db.execute("SELECT 1 FROM sqlite_master WHERE name='template_import_meta'").fetchone():
             imported=dict(db.execute('SELECT template_id,modality FROM template_import_meta'))
-        for key,title,body,area in rows:yield 'template:'+str(key),body,area,imported.get(key) or modality(title+' '+body[:300]),False,'Библиотека'
+        for key,title,body,area in rows:
+            # Unknown imported modality is explicit, never fall back to a
+            # CT-first heuristic (e.g. MRI with comparison to previous CT).
+            kind=(imported[key] or 'Не определён') if key in imported else modality(title+' '+body[:300])
+            yield 'template:'+str(key),body,area,kind,False,'Библиотека'
         for key,body,area in db.execute("SELECT rowid,text,category FROM phrases WHERE source='Личный стандарт'"):yield 'phrase:'+str(key),body,area,modality(body),True,'Личный стандарт'
         for key,body,area in db.execute('SELECT id,content,category FROM verified_standards'):yield 'verified:'+str(key),body,area,modality(body[:300]),True,'Личный стандарт'
         for key,body,area,builtin in db.execute("""SELECT q.id,q.text,COALESCE(d.category,''),COALESCE(d.builtin,1)

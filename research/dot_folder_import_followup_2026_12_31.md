@@ -1,0 +1,5 @@
+# Import follow-up regression checks
+Base delivery: 80a8cecf. Two source-traced issues addressed in this isolated branch.
+- Explicit exclusions survive changing either study modality or anatomy. Same-batch duplicates offer a mutually exclusive representative; existing DB duplicates remain nonselectable. The confirmation button follows actual selection. Synthetic test imports the preferred filename and no excluded file.
+- An explicitly unresolved import is distinct from absent legacy metadata. In the source-window index it is tagged "Не определён", not silently treated as CT or given to known MR/CT retrieval requests. Verified both comparative-reference directions and explicit override. Existing stored source-index digests change with modality, so stale tags rebuild without a production migration.
+- Six source-entry-point import smoke tests passed on Linux with synthetic documents, including former four cases. Full Windows regression, packaged executable smoke and disposable ordinary profile launch remain required before delivery. No patient data or clinical validation.

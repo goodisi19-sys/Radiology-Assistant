@@ -5,6 +5,7 @@ from pathlib import Path
 from contextlib import closing
 from unittest.mock import patch
 from PySide6.QtWidgets import QApplication,QDialog,QDialogButtonBox
+from PySide6.QtCore import Qt
 from docx import Document
 import app
 from template_library_tools import scan,prepare,import_selected,group_duplicates,remove_duplicates,extract,ImportCancelled
@@ -52,6 +53,58 @@ class FolderImportTests(unittest.TestCase):
   before=self.count();rows=scan([folder]);dlg=ImportPreviewDialog(None,self.lib,rows);dlg.modality.setCurrentText('КТ');dlg.category.setCurrentText('ГМ');selected=dlg.selected();self.assertEqual(selected[0].modality,'КТ');self.assertEqual(selected[0].category,'ГМ');dlg.reject();self.assertEqual(self.count(),before)
   with self.assertRaises(ImportCancelled):scan([folder],lambda n,p:False)
   self.assertEqual(self.count(),before)
+ def test_selection_persists_and_preferred_copy_is_imported(self):
+  folder=self.root/'selection';folder.mkdir()
+  text='Методика: МРТ.\nОписание: Синтетическая запись для выбора копии.'
+  (folder/'a.txt').write_text(text,encoding='utf8')
+  (folder/'b.txt').write_text(text,encoding='utf8')
+  (folder/'c.txt').write_text('Синтетический отдельный шаблон, который исключён.',encoding='utf8')
+  dlg=ImportPreviewDialog(None,self.lib,scan([folder]))
+  self.assertEqual([x.title for x in dlg.selected()],['a','c'])
+  dlg.tree.topLevelItem(2).setCheckState(0,Qt.CheckState.Unchecked)
+  dlg.tree.topLevelItem(1).setCheckState(0,Qt.CheckState.Checked)
+  self.assertEqual([x.title for x in dlg.selected()],['b'])
+  for widget,value in [(dlg.modality,'КТ'),(dlg.category,'ГМ'),(dlg.modality,'МРТ'),(dlg.category,'Автоматически')]:
+   widget.setCurrentText(value);self.assertEqual([x.title for x in dlg.selected()],['b'])
+  dlg.tree.topLevelItem(1).setCheckState(0,Qt.CheckState.Unchecked)
+  self.assertFalse(dlg.buttons.button(QDialogButtonBox.StandardButton.Ok).isEnabled())
+  dlg.modality.setCurrentText('Автоматически');self.assertEqual(dlg.selected(),[])
+  dlg.tree.topLevelItem(1).setCheckState(0,Qt.CheckState.Checked)
+  result=import_selected(self.lib,dlg.selected());self.assertEqual(result['templates'],1)
+  self.assertEqual(self.lib.db.execute('SELECT title FROM templates WHERE source LIKE ?',(str(folder)+'%',)).fetchall(),[('b',)])
+  dlg.close()
+  repeat=ImportPreviewDialog(None,self.lib,scan([folder]))
+  # A duplicate already in the database cannot be reselected.
+  self.assertFalse(repeat.tree.topLevelItem(0).flags() & Qt.ItemFlag.ItemIsUserCheckable)
+  self.assertFalse(repeat.tree.topLevelItem(1).flags() & Qt.ItemFlag.ItemIsUserCheckable)
+  repeat.close()
+ def test_unknown_import_modality_never_inferred_as_ct(self):
+  folder=self.root/'mixed';folder.mkdir()
+  text='Методика: МРТ. Сравнение с предыдущей КТ.\nОписание: Синтетическая уникальная проверочная строка для индекса.'
+  (folder/'МРТ поясничного отдела.txt').write_text(text,encoding='utf8')
+  (folder/'КТ поясничного отдела.txt').write_text('Методика: КТ. Сравнение с предыдущей МРТ.\nОписание: Синтетическая обратная проверочная строка для индекса.',encoding='utf8')
+  parsed=scan([folder]);plan=prepare(self.lib,parsed);self.assertEqual([x.modality for x in plan],['',''])
+  self.assertEqual(prepare(self.lib,parsed,'МРТ')[0].modality,'МРТ')
+  self.assertEqual(prepare(self.lib,parsed,'КТ')[0].modality,'КТ')
+  import_selected(self.lib,plan)
+  row=self.lib.db.execute("SELECT id FROM templates WHERE title='МРТ поясничного отдела'").fetchone()[0]
+  other=self.lib.db.execute("SELECT id FROM templates WHERE title='КТ поясничного отдела'").fetchone()[0]
+  source='template:'+str(row);other_source='template:'+str(other)
+  idx=ContextIndex(self.lib)
+  try:
+   self.assertEqual(next(r[3] for r in idx.records() if r[0]==source),'Не определён')
+   self.assertEqual(idx.db.execute('SELECT DISTINCT modality FROM windows WHERE source_id=?',(source,)).fetchall(),[('Не определён',)])
+   self.assertEqual(idx.db.execute('SELECT DISTINCT modality FROM windows WHERE source_id=?',(other_source,)).fetchall(),[('Не определён',)])
+   for mode in ('КТ','МРТ'):
+    self.assertFalse(any(x['source_id']==source for x in idx.retrieve('Синтетическая уникальная',kind=mode)))
+    self.assertFalse(any(x['source_id']==other_source for x in idx.retrieve('Синтетическая обратная',kind=mode)))
+   # A confirmed MRI label is honored and the existing index gets repaired.
+   with self.lib.db:self.lib.db.execute("UPDATE template_import_meta SET modality='МРТ' WHERE template_id=?",(row,))
+   idx.sync();self.assertEqual(idx.db.execute('SELECT DISTINCT modality FROM windows WHERE source_id=?',(source,)).fetchall(),[('МРТ',)])
+   # Legacy sources without import metadata retain their previous inference.
+   with self.lib.db:self.lib.db.execute('DELETE FROM template_import_meta WHERE template_id=?',(row,))
+   idx.sync();self.assertEqual(next(r[3] for r in idx.records() if r[0]==source),'КТ')
+  finally:idx.close()
  def test_exact_duplicates_and_preserved_variants(self):
   base='Методика: КТ.\nОписание: синтетический размер 4x5 мм, без отека.';ids=[]
   for i,(text,category,mode) in enumerate([(base,'ГМ','КТ'),(base,'ГМ','КТ'),(base.replace('без','с'),'ГМ','КТ'),(base.replace('4x5','5x5'),'ГМ','КТ'),(base.replace('\n',' '),'ГМ','КТ'),(base,'ГМ','МРТ'),(base,'ОМТ','КТ')]):

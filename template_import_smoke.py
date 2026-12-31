@@ -20,7 +20,7 @@ def run(result_path):
     stream = io.StringIO()
     with contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
         result = unittest.TextTestRunner(stream=stream, verbosity=2).run(suite)
-    if not result.wasSuccessful() or result.testsRun != 4:
+    if not result.wasSuccessful() or result.testsRun != 6:
         raise RuntimeError('Packaged import test failed.\n' + stream.getvalue())
     Path(result_path).write_text(json.dumps({
         'packaged_template_import_editor': 'ok',
@@ -28,5 +28,7 @@ def run(result_path):
         'folder_import': True,
         'exact_duplicate_confirmation': True,
         'draft_unchanged': True,
+        'persistent_selection': True,
+        'unknown_modality_isolated': True,
         'format_parsers': ['DOCX', 'ODT', 'RTF', 'TXT', 'PDF', 'ZIP'],
     }), encoding='utf8')
