@@ -76,6 +76,16 @@ class LocalAI:
         self.neural_scores={};self.deep_scores={};self.extra_candidates={}
         self.score_cache_stats={'sage_hit':0,'sage_miss':0}
 
+    def reload_library_corpus(self,corpus):
+        # Rebuild only lexical evidence, preserving verified memory and settings.
+        self.words=Counter();self.bigrams=Counter();self.area_words=defaultdict(Counter)
+        for text,area in corpus:self.index(text,area)
+        from spell_check import MEDICAL_WORDS
+        self.words.update(MEDICAL_WORDS)
+        self.base_words=self.words.copy();self.base_bigrams=self.bigrams.copy()
+        self.base_areas={k:v.copy() for k,v in self.area_words.items()}
+        self.refresh_memory();self.neural_scores.clear();self.deep_scores.clear();self.extra_candidates.clear()
+
     def correction_candidates(self,word,before='',after='',area='',kind=''):
         from word_scoring import word_key,safe_word_correction
         before=before.rsplit('\n',1)[-1];after=after.split('\n',1)[0]

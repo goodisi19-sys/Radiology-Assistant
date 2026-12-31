@@ -1,0 +1,47 @@
+{
+  "scope": "real-prefix source-backed same corpus top8 shortlist, not medical validation; model not applied to app; lexical fusion +0..0.5 not tuned",
+  "revision": "852321007b9259b88526f6146ca6ed85a1acf139",
+  "runtime": "1.32.0",
+  "threads": 2,
+  "load_ms": 805.0347599999513,
+  "precompute_ms": 37396.63767299999,
+  "unique_candidates": 522,
+  "metrics": {
+    "lexical": {
+      "n": 180,
+      "top1": 100,
+      "top3": 153,
+      "mrr": 0.7204
+    },
+    "model_prior": {
+      "n": 180,
+      "top1": 74,
+      "top3": 146,
+      "mrr": 0.6346
+    },
+    "fusion_prior": {
+      "n": 180,
+      "top1": 97,
+      "top3": 150,
+      "mrr": 0.7041
+    }
+  },
+  "latency_ms": {
+    "prior": {
+      "median": 160.008,
+      "p95": 215.385
+    }
+  },
+  "changed": {
+    "model_prior": {
+      "improved": 38,
+      "worsened": 67
+    },
+    "fusion_prior": {
+      "improved": 42,
+      "worsened": 44
+    }
+  },
+  "prompt": "Instruct: Given a query, retrieve relevant passages\nQuery: ",
+  "peak_RSS_kib": 525132
+}

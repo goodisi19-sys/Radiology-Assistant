@@ -72,6 +72,9 @@ class PhraseLibrary:
             content TEXT NOT NULL, source TEXT DEFAULT '')""")
         self.db.execute("CREATE TABLE IF NOT EXISTS template_folders(template_id INTEGER PRIMARY KEY, folder_path TEXT NOT NULL, fingerprint TEXT UNIQUE)")
         self.db.execute("CREATE INDEX IF NOT EXISTS idx_template_folder_path ON template_folders(folder_path)")
+        self.db.execute("CREATE TABLE IF NOT EXISTS template_import_meta(template_id INTEGER PRIMARY KEY, modality TEXT NOT NULL, content_sha256 TEXT NOT NULL)")
+        self.db.execute("CREATE TABLE IF NOT EXISTS template_deleted_duplicates(template_id INTEGER PRIMARY KEY, source TEXT NOT NULL, title TEXT NOT NULL, raw_sha256 TEXT NOT NULL, kept_id INTEGER NOT NULL)")
+        self.db.execute("CREATE INDEX IF NOT EXISTS idx_deleted_duplicate_source ON template_deleted_duplicates(source,title,raw_sha256)")
         self.db.execute("CREATE TABLE IF NOT EXISTS verified_standards(id INTEGER PRIMARY KEY, title TEXT, category TEXT, content TEXT, digest TEXT UNIQUE, uses INTEGER DEFAULT 1, verified_at TEXT)")
         self.db.execute("CREATE TABLE IF NOT EXISTS quick_lines(id INTEGER PRIMARY KEY, text TEXT UNIQUE NOT NULL)")
         self.db.execute("CREATE TABLE IF NOT EXISTS app_settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
@@ -142,6 +145,7 @@ class PhraseLibrary:
                 'raw': content, 'layout': content, 'kind': 'base-evidence'} for title, category, content in data)
             if count: return
             for title, category, content in data:
+                if self._deleted_duplicate("Встроенная библиотека МРТ",title,content):continue
                 self.db.execute("INSERT INTO templates(title,category,content,source) VALUES(?,?,?,?)",
                                 (title, category, content, "Встроенная библиотека МРТ"))
                 for line in content.splitlines():
@@ -333,7 +337,12 @@ class PhraseLibrary:
                     raise RuntimeError(f"Ошибка протокола {title}: {exc}") from exc
         self.db.commit()
 
+    def _deleted_duplicate(self, source, title, content):
+        return bool(self.db.execute('SELECT 1 FROM template_deleted_duplicates WHERE source=? AND title=? AND raw_sha256=?',
+            (source,title,hashlib.sha256(content.encode('utf8')).hexdigest())).fetchone())
+
     def import_full_protocol(self, title, folder, content, source):
+        if (source=='Встроенная библиотека МРТ' or source.startswith('Google Drive:')) and self._deleted_duplicate(source,title,content):return False
         normalized = re.sub(r"\s+", " ", content).strip()
         if self.excluded_source(folder + "/" + title): return False
         if len(normalized) < 35: return False
@@ -343,8 +352,9 @@ class PhraseLibrary:
         if self.db.execute("""SELECT 1 FROM template_layouts l JOIN templates t ON t.id=l.template_id
             WHERE l.fingerprint=? AND l.original_digest=raw_digest(t.content)""", (fingerprint,)).fetchone(): return False
         category = self.guess_category(folder + " " + title)
-        cur = self.db.execute("INSERT INTO templates(title,category,content,source) VALUES(?,?,?,?)",
-            (title,category,content,source))
+        nextid=self.db.execute('SELECT max(coalesce((SELECT max(id) FROM templates),0),coalesce((SELECT max(template_id) FROM template_deleted_duplicates),0))+1').fetchone()[0]
+        cur = self.db.execute("INSERT INTO templates(id,title,category,content,source) VALUES(?,?,?,?,?)",
+            (nextid,title,category,content,source))
         self.db.execute("INSERT INTO template_folders(template_id,folder_path,fingerprint) VALUES(?,?,?)",
             (cur.lastrowid,folder,fingerprint))
         for line in content.splitlines():
@@ -352,66 +362,10 @@ class PhraseLibrary:
         return True
 
     def import_files(self, paths: Iterable[str]):
-        total = 0
-        full_total = 0
-        for raw in paths:
-            p = Path(raw)
-            candidates = []
-            if p.is_dir():
-                candidates = [x for x in p.rglob("*") if x.suffix.lower() in (".docx", ".txt")]
-            elif p.suffix.lower() == ".zip":
-                try:
-                    with zipfile.ZipFile(p) as z:
-                        for name in z.namelist():
-                            if name.lower().endswith(".docx"):
-                                try:
-                                    import io
-                                    from source_documents import read_word_source
-                                    candidates.append((name, read_word_source(io.BytesIO(z.read(name)))['content']))
-                                except Exception:
-                                    pass
-                            elif name.lower().endswith(".txt"):
-                                try: candidates.append((name, z.read(name).decode("utf-8", "ignore")))
-                                except Exception: pass
-                except Exception:
-                    continue
-            else:
-                candidates = [p]
-            for item in candidates:
-                candidate_name = item[0] if isinstance(item, tuple) else str(item)
-                if self.excluded_source(str(p) + "/" + candidate_name):
-                    continue
-                if isinstance(item, tuple):
-                    name, content = item
-                else:
-                    name = str(item)
-                    try:
-                        if item.suffix.lower() == ".docx":
-                            from source_documents import read_word_source
-                            content = read_word_source(str(item))['content']
-                        elif item.suffix.lower() == ".txt":
-                            content = item.read_text(encoding="utf-8", errors="ignore")
-                        else:
-                            continue
-                    except Exception:
-                        continue
-                source_name = str(name)
-                folder_path = str(Path(name).parent) if not isinstance(item, tuple) else str(Path(name).parent)
-                if p.is_dir() and not isinstance(item, tuple):
-                    folder_path = str(Path(name).parent.relative_to(p))
-                if self.import_full_protocol(Path(name).stem, folder_path, content, source_name):
-                    full_total += 1
-                category = self.guess_category(name + " " + content[:1000])
-                for line in content.splitlines():
-                    line = re.sub(r"^\s*(?:[•●▪◦\-–—]+|\d+[.)])\s*", "", line).strip()
-                    if not line:
-                        continue
-                    pieces = re.split(r"(?<=[.!?])\s+(?=[А-ЯA-Z])", line)
-                    for phrase in pieces:
-                        if self.add(phrase, str(name), category):
-                            total += 1
-        self.db.commit()
-        return total, full_total
+        # Legacy programmatic interface retained; the UI now previews before commit.
+        from template_library_tools import scan,prepare,import_selected
+        result=import_selected(self,prepare(self,scan(paths)))
+        return result['fragments'],result['templates']
 
     @staticmethod
     def excluded_source(path):
@@ -461,7 +415,7 @@ class PhraseLibrary:
         if not folder or folder=="." or folder==category:
             return category
         starts=("ГМ/","ОМТ/","Позвоночник/","Суставы/","Другие исследования/")
-        if folder.startswith(starts): return folder
+        if folder.startswith(starts+('КТ/','МРТ/','Импорт/')): return folder
         if folder.casefold().startswith(("голова","мрт голова")): return "ГМ/"+folder
         if folder.casefold().startswith(("малый таз","омт")) or "малый таз" in folder.casefold(): return "ОМТ/"+folder
         if folder.casefold().startswith(("позвоночник","шоп","гоп","поп")): return "Позвоночник/"+folder
@@ -644,6 +598,7 @@ class MainWindow(QMainWindow):
         lib = self.menuBar().addMenu("Библиотека")
         lib.addAction(self.action("Импорт шаблонов…","",self.import_templates))
         lib.addAction(self.action("Импорт папки с подпапками…","",self.import_folder))
+        lib.addAction(self.action("Найти и удалить полные дубли…","",self.remove_duplicate_templates))
         lib.addAction(self.action("Быстрые строки протоколов","Ctrl+Shift+L",self.show_quick_lines))
         lib.addAction(self.action("Добавить выделенное в быстрые строки","Ctrl+Alt+L",self.add_selection_to_quick_lines))
         lib.addAction(self.action("Верифицировать стандарт","Ctrl+Shift+V",self.verify_current))
@@ -994,20 +949,49 @@ class MainWindow(QMainWindow):
         self.populate_quick_dialog();self.refresh_phrases()
 
     def import_folder(self):
-        folder=QFileDialog.getExistingDirectory(self,"Выберите корневую папку протоколов")
-        if not folder: return
-        try:
-            fragments,full=self.library.import_files([folder])
-            self.refresh_phrases(); self.refresh_templates(); self.completion_index.sync()
-            QMessageBox.information(self,"Импорт",f"Новых полных протоколов: {full}\nФрагментов: {fragments}")
-        except Exception as exc:
-            QMessageBox.critical(self,"Ошибка импорта",str(exc))
+        folder=QFileDialog.getExistingDirectory(self,"Выберите корневую папку шаблонов МРТ или КТ")
+        if folder:self.preview_import([folder])
 
     def import_templates(self):
-        paths=QFileDialog.getOpenFileNames(self,"Выберите DOCX/TXT или ZIP с шаблонами","","Шаблоны (*.docx *.txt *.zip)")
-        if not paths[0]: return
-        n, full=self.library.import_files(paths[0]); self.refresh_phrases(); self.refresh_templates(); self.completion_index.sync()
-        QMessageBox.information(self,"Импорт завершён",f"Добавлено/обновлено фрагментов: {n}\nВсего фраз в библиотеке: {self.library.db.execute('SELECT COUNT(*) FROM phrases').fetchone()[0]}")
+        paths=QFileDialog.getOpenFileNames(self,"Выберите шаблоны или ZIP","","Шаблоны (*.docx *.doc *.odt *.rtf *.txt *.md *.pdf *.zip);;Все файлы (*)")
+        if paths[0]:self.preview_import(paths[0])
+
+    def refresh_imported_library(self):
+        if hasattr(self,'hybrid'):self.hybrid.reset()
+        self._semantic_template_query=None;self._semantic_template_rows=[]
+        self.library.ai.reload_library_corpus(self.library.db.execute('SELECT COALESCE(l.content,t.content),t.category FROM templates t LEFT JOIN template_layouts l ON l.template_id=t.id AND l.original_digest=raw_digest(t.content)').fetchall())
+        self.live_spelling.reload_words();self.refresh_phrases();self.refresh_templates();self.completion_index.sync()
+
+    def preview_import(self,paths):
+        from template_import_dialog import ImportPreviewDialog,scan_with_progress
+        from template_library_tools import ImportCancelled,import_selected
+        try:
+            parsed=scan_with_progress(self,paths)
+            if not parsed:
+                QMessageBox.information(self,'Импорт','Не найдено подходящих документов.');return
+            dlg=ImportPreviewDialog(self,self.library,parsed)
+            if dlg.exec()!=dlg.DialogCode.Accepted:return
+            result=import_selected(self.library,dlg.selected())
+            if result['templates']:self.refresh_imported_library()
+            QMessageBox.information(self,'Импорт завершён',f"Добавлено шаблонов: {result['templates']}\nФрагментов: {result['fragments']}\nПропущено полных дублей: {dlg.duplicates+result['duplicates']}\nРезервная копия: {result['backup'] or 'не требовалась'}")
+        except ImportCancelled:pass
+        except Exception as exc:QMessageBox.critical(self,'Ошибка импорта',str(exc))
+
+    def remove_duplicate_templates(self):
+        from template_library_tools import group_duplicates,remove_duplicates
+        from template_import_dialog import DuplicatePreviewDialog
+        try:
+            groups=group_duplicates(self.library)
+            if not groups:
+                QMessageBox.information(self,'Полные дубли','Полных дубликатов с одинаковым текстом, областью и видом исследования не найдено.');return
+            dlg=DuplicatePreviewDialog(self,groups)
+            if dlg.exec()!=dlg.DialogCode.Accepted:return
+            selected=dlg.selected();n=sum(len(g)-1 for g in selected)
+            if not n:return
+            if QMessageBox.question(self,'Удаление полных дублей',f'Удалить {n} полных дублей? По одному шаблону каждой группы останется. Перед удалением будет создана резервная копия базы.',QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes:return
+            result=remove_duplicates(self.library,selected);self.refresh_imported_library()
+            QMessageBox.information(self,'Готово',f"Удалено полных дублей: {result['deleted']}\nРезервная копия: {result['backup']}")
+        except Exception as exc:QMessageBox.critical(self,'Ошибка удаления дублей',str(exc))
     def refresh_phrases(self):
         if self._closing:return
         if not hasattr(self, 'phrases'): return
@@ -1487,6 +1471,14 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(f"Слов: {words}   |   Символов: {len(self.editor.toPlainText())}")
 
 if __name__ == "__main__":
+    if len(sys.argv)==3 and sys.argv[1]=='--template-import-smoke-test':
+        try:
+            from template_import_smoke import run
+            run(sys.argv[2])
+        except Exception:
+            import traceback
+            Path(sys.argv[2]+'.error.txt').write_text(traceback.format_exc(),encoding='utf8');os._exit(1)
+        sys.exit(0)
     if len(sys.argv)==3 and sys.argv[1]=='--profile-isolation-smoke-test':
         try:
             from profile_isolation_smoke import run

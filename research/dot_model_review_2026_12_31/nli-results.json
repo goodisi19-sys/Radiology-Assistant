@@ -1,0 +1,255 @@
+{
+  "scope": "24 synthetic pairs, not clinical or patient data, not a medical validation",
+  "n": 24,
+  "accuracy": 8,
+  "true_contradiction": 5,
+  "contradiction_total": 9,
+  "false_contradiction": 6,
+  "latency_ms": {
+    "median": 1.3661399999875812,
+    "p95": 2.3558659999594056
+  },
+  "peak_RSS_kib": 485064,
+  "rows": [
+    {
+      "expected": "contradiction",
+      "tags": "negation",
+      "predicted": "contradiction",
+      "scores": {
+        "entailment": 0.2425,
+        "neutral": 0.1767,
+        "contradiction": 0.5807
+      }
+    },
+    {
+      "expected": "contradiction",
+      "tags": "count",
+      "predicted": "neutral",
+      "scores": {
+        "entailment": 0.1166,
+        "neutral": 0.7812,
+        "contradiction": 0.1022
+      }
+    },
+    {
+      "expected": "contradiction",
+      "tags": "laterality",
+      "predicted": "contradiction",
+      "scores": {
+        "entailment": 0.2077,
+        "neutral": 0.228,
+        "contradiction": 0.5643
+      }
+    },
+    {
+      "expected": "contradiction",
+      "tags": "negation",
+      "predicted": "entailment",
+      "scores": {
+        "entailment": 0.6075,
+        "neutral": 0.1857,
+        "contradiction": 0.2068
+      }
+    },
+    {
+      "expected": "contradiction",
+      "tags": "size",
+      "predicted": "contradiction",
+      "scores": {
+        "entailment": 0.0254,
+        "neutral": 0.3632,
+        "contradiction": 0.6114
+      }
+    },
+    {
+      "expected": "contradiction",
+      "tags": "level",
+      "predicted": "contradiction",
+      "scores": {
+        "entailment": 0.1003,
+        "neutral": 0.0389,
+        "contradiction": 0.8608
+      }
+    },
+    {
+      "expected": "contradiction",
+      "tags": "negation",
+      "predicted": "neutral",
+      "scores": {
+        "entailment": 0.4116,
+        "neutral": 0.5036,
+        "contradiction": 0.0848
+      }
+    },
+    {
+      "expected": "contradiction",
+      "tags": "size",
+      "predicted": "neutral",
+      "scores": {
+        "entailment": 0.0731,
+        "neutral": 0.7741,
+        "contradiction": 0.1527
+      }
+    },
+    {
+      "expected": "contradiction",
+      "tags": "negation",
+      "predicted": "contradiction",
+      "scores": {
+        "entailment": 0.3075,
+        "neutral": 0.2601,
+        "contradiction": 0.4324
+      }
+    },
+    {
+      "expected": "neutral",
+      "tags": "laterality",
+      "predicted": "entailment",
+      "scores": {
+        "entailment": 0.6272,
+        "neutral": 0.3498,
+        "contradiction": 0.0231
+      }
+    },
+    {
+      "expected": "neutral",
+      "tags": "size",
+      "predicted": "neutral",
+      "scores": {
+        "entailment": 0.0932,
+        "neutral": 0.7686,
+        "contradiction": 0.1382
+      }
+    },
+    {
+      "expected": "neutral",
+      "tags": "different finding",
+      "predicted": "neutral",
+      "scores": {
+        "entailment": 0.4132,
+        "neutral": 0.4385,
+        "contradiction": 0.1483
+      }
+    },
+    {
+      "expected": "neutral",
+      "tags": "different finding",
+      "predicted": "neutral",
+      "scores": {
+        "entailment": 0.0028,
+        "neutral": 0.9035,
+        "contradiction": 0.0937
+      }
+    },
+    {
+      "expected": "neutral",
+      "tags": "laterality",
+      "predicted": "contradiction",
+      "scores": {
+        "entailment": 0.0257,
+        "neutral": 0.0208,
+        "contradiction": 0.9535
+      }
+    },
+    {
+      "expected": "neutral",
+      "tags": "level",
+      "predicted": "entailment",
+      "scores": {
+        "entailment": 0.7972,
+        "neutral": 0.169,
+        "contradiction": 0.0338
+      }
+    },
+    {
+      "expected": "neutral",
+      "tags": "different finding",
+      "predicted": "contradiction",
+      "scores": {
+        "entailment": 0.0123,
+        "neutral": 0.0452,
+        "contradiction": 0.9425
+      }
+    },
+    {
+      "expected": "entailment",
+      "tags": "laterality",
+      "predicted": "neutral",
+      "scores": {
+        "entailment": 0.41,
+        "neutral": 0.4177,
+        "contradiction": 0.1723
+      }
+    },
+    {
+      "expected": "entailment",
+      "tags": "negation",
+      "predicted": "contradiction",
+      "scores": {
+        "entailment": 0.09,
+        "neutral": 0.0528,
+        "contradiction": 0.8572
+      }
+    },
+    {
+      "expected": "entailment",
+      "tags": "count",
+      "predicted": "neutral",
+      "scores": {
+        "entailment": 0.4178,
+        "neutral": 0.4483,
+        "contradiction": 0.1339
+      }
+    },
+    {
+      "expected": "entailment",
+      "tags": "unit",
+      "predicted": "neutral",
+      "scores": {
+        "entailment": 0.2632,
+        "neutral": 0.5744,
+        "contradiction": 0.1624
+      }
+    },
+    {
+      "expected": "entailment",
+      "tags": "negation",
+      "predicted": "contradiction",
+      "scores": {
+        "entailment": 0.0057,
+        "neutral": 0.0136,
+        "contradiction": 0.9808
+      }
+    },
+    {
+      "expected": "entailment",
+      "tags": "unit",
+      "predicted": "neutral",
+      "scores": {
+        "entailment": 0.2823,
+        "neutral": 0.5561,
+        "contradiction": 0.1616
+      }
+    },
+    {
+      "expected": "entailment",
+      "tags": "negation",
+      "predicted": "contradiction",
+      "scores": {
+        "entailment": 0.143,
+        "neutral": 0.4088,
+        "contradiction": 0.4483
+      }
+    },
+    {
+      "expected": "entailment",
+      "tags": "laterality",
+      "predicted": "contradiction",
+      "scores": {
+        "entailment": 0.3401,
+        "neutral": 0.2162,
+        "contradiction": 0.4437
+      }
+    }
+  ]
+}

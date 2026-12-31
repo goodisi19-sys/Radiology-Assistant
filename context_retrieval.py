@@ -31,7 +31,10 @@ class ContextIndex:
     def records(self):
         db=self.library.db
         rows=db.execute("SELECT t.id,t.title,COALESCE(l.content,t.content),t.category FROM templates t LEFT JOIN template_layouts l ON l.template_id=t.id AND l.original_digest=raw_digest(t.content) WHERE COALESCE(l.kind,'')!='base-evidence'").fetchall()
-        for key,title,body,area in rows:yield 'template:'+str(key),body,area,modality(title+' '+body[:300]),False,'Библиотека'
+        imported={}
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name='template_import_meta'").fetchone():
+            imported=dict(db.execute('SELECT template_id,modality FROM template_import_meta'))
+        for key,title,body,area in rows:yield 'template:'+str(key),body,area,imported.get(key) or modality(title+' '+body[:300]),False,'Библиотека'
         for key,body,area in db.execute("SELECT rowid,text,category FROM phrases WHERE source='Личный стандарт'"):yield 'phrase:'+str(key),body,area,modality(body),True,'Личный стандарт'
         for key,body,area in db.execute('SELECT id,content,category FROM verified_standards'):yield 'verified:'+str(key),body,area,modality(body[:300]),True,'Личный стандарт'
         for key,body,area,builtin in db.execute("""SELECT q.id,q.text,COALESCE(d.category,''),COALESCE(d.builtin,1)

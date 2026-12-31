@@ -1,0 +1,71 @@
+{
+  "scope": "real-prefix source-backed same corpus top8 shortlist, not medical validation; model not applied to app; lexical fusion +0..0.5 not tuned",
+  "revision": "852321007b9259b88526f6146ca6ed85a1acf139",
+  "runtime": "1.32.0",
+  "threads": 2,
+  "load_ms": 920.8044040000532,
+  "precompute_ms": 32875.36532800004,
+  "unique_candidates": 522,
+  "metrics": {
+    "lexical": {
+      "n": 180,
+      "top1": 100,
+      "top3": 153,
+      "mrr": 0.7204
+    },
+    "model_prefix": {
+      "n": 180,
+      "top1": 96,
+      "top3": 155,
+      "mrr": 0.7058
+    },
+    "fusion_prefix": {
+      "n": 180,
+      "top1": 109,
+      "top3": 157,
+      "mrr": 0.7496
+    },
+    "model_prior": {
+      "n": 180,
+      "top1": 71,
+      "top3": 145,
+      "mrr": 0.6191
+    },
+    "fusion_prior": {
+      "n": 180,
+      "top1": 98,
+      "top3": 151,
+      "mrr": 0.7047
+    }
+  },
+  "latency_ms": {
+    "prefix": {
+      "median": 115.879,
+      "p95": 155.897
+    },
+    "prior": {
+      "median": 159.894,
+      "p95": 207.98
+    }
+  },
+  "changed": {
+    "model_prefix": {
+      "improved": 40,
+      "worsened": 50
+    },
+    "fusion_prefix": {
+      "improved": 41,
+      "worsened": 35
+    },
+    "model_prior": {
+      "improved": 36,
+      "worsened": 70
+    },
+    "fusion_prior": {
+      "improved": 41,
+      "worsened": 44
+    }
+  },
+  "prompt": "Instruct: Given a query, retrieve relevant passages\nQuery: ",
+  "peak_RSS_kib": 507688
+}
