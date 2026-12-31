@@ -19,14 +19,26 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
 from report_format import format_line, format_report
 from template_layout import ParagraphEvidence, odt_paragraphs
 
-APP_NAME = "Radiology Assistant"
+# This is an experimental-only branch: never migrate or open the production profile.
+APP_NAME = "Radiology Assistant — экспериментальная версия"
+EXPERIMENTAL_PROFILE_NAME = "RadiologyAssistantExperimentalOptIn"
 
 def app_data_dir() -> Path:
     if getattr(sys, "frozen", False):
-        p = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation)) / "RadiologyAssistant"
+        location = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.GenericDataLocation)
+        if not location:
+            raise RuntimeError("Не удалось определить отдельный экспериментальный каталог данных")
+        base = Path(location).resolve()
+        p = base / EXPERIMENTAL_PROFILE_NAME
     else:
-        p = Path(__file__).resolve().parent / "user_data"
+        base = Path(__file__).resolve().parent
+        p = base / "user_data_experimental"
+    # A redirected directory must not silently point at the production profile.
+    if p.resolve() != p:
+        raise RuntimeError("Экспериментальный каталог данных перенаправлен")
     p.mkdir(parents=True, exist_ok=True)
+    if p.resolve() != p:
+        raise RuntimeError("Экспериментальный каталог данных перенаправлен")
     return p
 
 def bundled_data_path(name: str) -> Path:
@@ -471,8 +483,8 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.library = PhraseLibrary()
         from medical_glossary import MedicalGlossary
-        from model_assets import installation_root
-        glossary_path=(installation_root() if getattr(sys,'frozen',False) else app_data_dir())/'med_glossary.json'
+        # Mutable glossary is profile-local too, not beside the shared executable.
+        glossary_path=app_data_dir()/'med_glossary.json'
         self.glossary=MedicalGlossary(glossary_path)
         self.library.ai.glossary_words=self.glossary.verified_words();self.library.ai.refresh_memory()
         from context_retrieval import ContextIndex
@@ -1475,6 +1487,14 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(f"Слов: {words}   |   Символов: {len(self.editor.toPlainText())}")
 
 if __name__ == "__main__":
+    if len(sys.argv)==3 and sys.argv[1]=='--profile-isolation-smoke-test':
+        try:
+            from profile_isolation_smoke import run
+            run(sys.argv[2])
+        except Exception:
+            import traceback
+            Path(sys.argv[2]+'.error.txt').write_text(traceback.format_exc(),encoding='utf8');os._exit(1)
+        sys.exit(0)
     if len(sys.argv)==3 and sys.argv[1]=='--source-transition-smoke-test':
         try:
             from source_transition_smoke import run
