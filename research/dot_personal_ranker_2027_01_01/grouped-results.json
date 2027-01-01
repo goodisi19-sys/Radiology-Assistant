@@ -1,0 +1,191 @@
+{
+  "scope": "grouped out-of-fold ranking labels and source transition evidence; retrieval library indexed (not clinical validation); no test tuning, no patient records",
+  "cases": 1200,
+  "retrieval_misses": 3,
+  "family_count": 5,
+  "cross_family_merges": 5,
+  "fold_sizes": [
+    842,
+    199,
+    75,
+    67,
+    17
+  ],
+  "metrics": {
+    "lexical": {
+      "n": 1200,
+      "top1": 641,
+      "top3": 1023,
+      "mrr": 0.7001
+    },
+    "hardened_train_families": {
+      "n": 1200,
+      "top1": 641,
+      "top3": 1023,
+      "mrr": 0.7001
+    },
+    "learned": {
+      "n": 1200,
+      "top1": 645,
+      "top3": 1022,
+      "mrr": 0.702
+    }
+  },
+  "improved": {
+    "lexical": 0,
+    "hardened_train_families": 0,
+    "learned": 8
+  },
+  "worsened": {
+    "lexical": 0,
+    "hardened_train_families": 0,
+    "learned": 3
+  },
+  "protected_violations_changed_top1": 0,
+  "learned_ms": {
+    "p50": 0.262,
+    "p95": 0.976
+  },
+  "hardened_ms": {
+    "p50": 0.248,
+    "p95": 0.683
+  },
+  "peak_rss_kib": 407128,
+  "folds": [
+    {
+      "fold": 0,
+      "train_cases": 358,
+      "test_cases": 842,
+      "train_pairs": 83,
+      "test_families": 1,
+      "metrics": {
+        "lexical": {
+          "n": 842,
+          "top1": 424,
+          "top3": 694,
+          "mrr": 0.6755
+        },
+        "hardened_train_families": {
+          "n": 842,
+          "top1": 424,
+          "top3": 694,
+          "mrr": 0.6755
+        },
+        "learned": {
+          "n": 842,
+          "top1": 424,
+          "top3": 694,
+          "mrr": 0.6757
+        }
+      }
+    },
+    {
+      "fold": 1,
+      "train_cases": 1001,
+      "test_cases": 199,
+      "train_pairs": 164,
+      "test_families": 1,
+      "metrics": {
+        "lexical": {
+          "n": 199,
+          "top1": 111,
+          "top3": 178,
+          "mrr": 0.7193
+        },
+        "hardened_train_families": {
+          "n": 199,
+          "top1": 111,
+          "top3": 178,
+          "mrr": 0.7193
+        },
+        "learned": {
+          "n": 199,
+          "top1": 114,
+          "top3": 177,
+          "mrr": 0.7274
+        }
+      }
+    },
+    {
+      "fold": 2,
+      "train_cases": 1125,
+      "test_cases": 75,
+      "train_pairs": 209,
+      "test_families": 1,
+      "metrics": {
+        "lexical": {
+          "n": 75,
+          "top1": 54,
+          "top3": 73,
+          "mrr": 0.8372
+        },
+        "hardened_train_families": {
+          "n": 75,
+          "top1": 54,
+          "top3": 73,
+          "mrr": 0.8372
+        },
+        "learned": {
+          "n": 75,
+          "top1": 55,
+          "top3": 73,
+          "mrr": 0.8439
+        }
+      }
+    },
+    {
+      "fold": 3,
+      "train_cases": 1133,
+      "test_cases": 67,
+      "train_pairs": 215,
+      "test_families": 1,
+      "metrics": {
+        "lexical": {
+          "n": 67,
+          "top1": 38,
+          "top3": 62,
+          "mrr": 0.7512
+        },
+        "hardened_train_families": {
+          "n": 67,
+          "top1": 38,
+          "top3": 62,
+          "mrr": 0.7512
+        },
+        "learned": {
+          "n": 67,
+          "top1": 38,
+          "top3": 62,
+          "mrr": 0.7512
+        }
+      }
+    },
+    {
+      "fold": 4,
+      "train_cases": 1183,
+      "test_cases": 17,
+      "train_pairs": 217,
+      "test_families": 1,
+      "metrics": {
+        "lexical": {
+          "n": 17,
+          "top1": 14,
+          "top3": 16,
+          "mrr": 0.8843
+        },
+        "hardened_train_families": {
+          "n": 17,
+          "top1": 14,
+          "top3": 16,
+          "mrr": 0.8843
+        },
+        "learned": {
+          "n": 17,
+          "top1": 14,
+          "top3": 16,
+          "mrr": 0.8843
+        }
+      }
+    }
+  ]
+}
