@@ -91,9 +91,39 @@ def extract(data,extension):
     return text
 
 def _excluded(value):
-    # Keep previously agreed exclusions; match LDC only as a folder component.
-    t=value.casefold();parts=re.split(r'[/\\]+',t)
-    return 'мибс' in t or '2006' in t or any(p.strip()=='лдц' for p in parts)
+    # Exclude the named collections, not a year appearing in an ordinary
+    # filename or export directory. ZIP archive names may themselves be collections.
+    parts=re.split(r'[/\\!]+', value.casefold())
+    for i,part in enumerate(parts):
+        if i==len(parts)-1 and not part.endswith('.zip'):continue
+        if part.endswith('.zip'):part=part[:-4]
+        label=re.sub(r'[\s_–—-]+',' ',part).strip()
+        if label in {'лдц','мибс','лдц мибс','шаблоны мрт 2006'}:return True
+    return False
+
+def phrase_text(line):
+    return re.sub(r'\s+',' ',line).strip(' •-—\t\r\n')
+
+def register_import_phrase_source(library,template_id,source,content):
+    # Track all source identities, including ones whose templates are later
+    # deduplicated. Shared/manual phrase records are never erased.
+    db=library.db
+    db.execute('INSERT OR IGNORE INTO template_import_sources(source) VALUES(?)',(source,))
+    from radiology_ai import safe_lines
+    phrases={phrase_text(line) for line in safe_lines(content)}
+    db.executemany('INSERT OR IGNORE INTO template_import_phrase_refs(template_id,text) VALUES(?,?)',
+                   [(template_id,text) for text in phrases if 18<=len(text)<=900])
+
+def rebuild_import_phrase_refs(library):
+    db=library.db
+    # Backfill existing isolated profiles created before provenance was added.
+    # A prior duplicate tombstone with an absolute local path is also evidence.
+    for source, in db.execute('SELECT DISTINCT source FROM template_deleted_duplicates'):
+        if source.startswith('/') or re.match(r'^[A-Za-z]:[/\\]',source) or source.startswith('\\\\'):
+            db.execute('INSERT OR IGNORE INTO template_import_sources(source) VALUES(?)',(source,))
+    db.execute('DELETE FROM template_import_phrase_refs')
+    for template_id,source,content in db.execute('SELECT t.id,t.source,t.content FROM templates t JOIN template_import_meta m ON m.template_id=t.id').fetchall():
+        register_import_phrase_source(library,template_id,source,content)
 
 def scan(paths, progress=None):
     """Only reads selected local files. No database or external communication."""
@@ -217,6 +247,7 @@ def import_selected(library,rows):
             library.db.execute('INSERT INTO templates(id,title,category,content,source) VALUES(?,?,?,?,?)',(nextid,row.title,row.category,row.content,row.source))
             library.db.execute('INSERT INTO template_folders(template_id,folder_path,fingerprint) VALUES(?,?,?)',(nextid,row.folder,legacy))
             library.db.execute('INSERT INTO template_import_meta(template_id,modality,content_sha256) VALUES(?,?,?)',(nextid,row.modality,digest(row.content)))
+            register_import_phrase_source(library,nextid,row.source,row.content)
             from radiology_ai import safe_lines
             for line in safe_lines(row.content):
                 if library.add(line,row.source,row.category):fragments+=1
@@ -235,6 +266,6 @@ def remove_duplicates(library,groups):
             for row in drops:
                 id,title,category,source,raw,*_=row
                 library.db.execute('INSERT INTO template_deleted_duplicates(template_id,source,title,raw_sha256,kept_id) VALUES(?,?,?,?,?)',(id,source or '',title,sha256(raw.encode('utf8')).hexdigest(),keep[0]))
-                for table in ('template_folders','template_layouts','template_import_meta'):library.db.execute(f'DELETE FROM {table} WHERE template_id=?',(id,))
+                for table in ('template_folders','template_layouts','template_import_meta','template_import_phrase_refs'):library.db.execute(f'DELETE FROM {table} WHERE template_id=?',(id,))
                 library.db.execute('DELETE FROM templates WHERE id=?',(id,));deleted+=1
     return {'deleted':deleted,'backup':backup}

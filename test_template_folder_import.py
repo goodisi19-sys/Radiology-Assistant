@@ -105,6 +105,18 @@ class FolderImportTests(unittest.TestCase):
    with self.lib.db:self.lib.db.execute('DELETE FROM template_import_meta WHERE template_id=?',(row,))
    idx.sync();self.assertEqual(next(r[3] for r in idx.records() if r[0]==source),'КТ')
   finally:idx.close()
+ def test_named_collections_not_year_substrings(self):
+  root=self.root/'Export-20061231';root.mkdir()
+  (root/'КТ-2006.txt').write_text('Синтетический датированный шаблон КТ.',encoding='utf8')
+  for name in ('ЛДЦ МИБС','Шаблоны МРТ-2006','ЛДЦ'):
+   sub=root/name;sub.mkdir();(sub/'skip.txt').write_text('Синтетически исключённый шаблон.',encoding='utf8')
+  with zipfile.ZipFile(root/'Export-2006.zip','w') as z:
+   z.writestr('batch2006/КТ-2006.txt','Другой синтетический датированный шаблон КТ.')
+   z.writestr('Шаблоны МРТ-2006/skip.txt','Исключённая коллекция.')
+  with zipfile.ZipFile(root/'ЛДЦ МИБС.zip','w') as z:z.writestr('test.txt','Исключённый архив.')
+  rows=scan([root]);self.assertEqual(sum(r.status=='new' for r in rows),2)
+  self.assertEqual(sum(r.status=='excluded' for r in rows),5)
+  plan=prepare(self.lib,rows);self.assertEqual(import_selected(self.lib,plan)['templates'],2)
  def test_exact_duplicates_and_preserved_variants(self):
   base='Методика: КТ.\nОписание: синтетический размер 4x5 мм, без отека.';ids=[]
   for i,(text,category,mode) in enumerate([(base,'ГМ','КТ'),(base,'ГМ','КТ'),(base.replace('без','с'),'ГМ','КТ'),(base.replace('4x5','5x5'),'ГМ','КТ'),(base.replace('\n',' '),'ГМ','КТ'),(base,'ГМ','МРТ'),(base,'ОМТ','КТ')]):

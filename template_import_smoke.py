@@ -16,11 +16,12 @@ def run(result_path):
     suite = unittest.TestSuite([
         unittest.defaultTestLoader.loadTestsFromTestCase(FolderImportTests),
         FolderImportUI('test_folder_menu_import_and_confirmed_duplicate_cleanup'),
+        FolderImportUI('test_full_popup_and_tab_imported_modality'),
     ])
     stream = io.StringIO()
     with contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
         result = unittest.TextTestRunner(stream=stream, verbosity=2).run(suite)
-    if not result.wasSuccessful() or result.testsRun != 6:
+    if not result.wasSuccessful() or result.testsRun != 8:
         raise RuntimeError('Packaged import test failed.\n' + stream.getvalue())
     Path(result_path).write_text(json.dumps({
         'packaged_template_import_editor': 'ok',
@@ -30,5 +31,8 @@ def run(result_path):
         'draft_unchanged': True,
         'persistent_selection': True,
         'unknown_modality_isolated': True,
+        'whole_popup_modality': True,
+        'tab_modality': True,
+        'named_collection_exclusions': True,
         'format_parsers': ['DOCX', 'ODT', 'RTF', 'TXT', 'PDF', 'ZIP'],
     }), encoding='utf8')

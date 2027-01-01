@@ -73,6 +73,9 @@ class PhraseLibrary:
         self.db.execute("CREATE TABLE IF NOT EXISTS template_folders(template_id INTEGER PRIMARY KEY, folder_path TEXT NOT NULL, fingerprint TEXT UNIQUE)")
         self.db.execute("CREATE INDEX IF NOT EXISTS idx_template_folder_path ON template_folders(folder_path)")
         self.db.execute("CREATE TABLE IF NOT EXISTS template_import_meta(template_id INTEGER PRIMARY KEY, modality TEXT NOT NULL, content_sha256 TEXT NOT NULL)")
+        self.db.execute("CREATE TABLE IF NOT EXISTS template_import_sources(source TEXT PRIMARY KEY NOT NULL)")
+        self.db.execute("CREATE TABLE IF NOT EXISTS template_import_phrase_refs(template_id INTEGER NOT NULL,text TEXT NOT NULL,PRIMARY KEY(template_id,text))")
+        self.db.execute("CREATE INDEX IF NOT EXISTS idx_import_phrase_text ON template_import_phrase_refs(text)")
         self.db.execute("CREATE TABLE IF NOT EXISTS template_deleted_duplicates(template_id INTEGER PRIMARY KEY, source TEXT NOT NULL, title TEXT NOT NULL, raw_sha256 TEXT NOT NULL, kept_id INTEGER NOT NULL)")
         self.db.execute("CREATE INDEX IF NOT EXISTS idx_deleted_duplicate_source ON template_deleted_duplicates(source,title,raw_sha256)")
         self.db.execute("CREATE TABLE IF NOT EXISTS verified_standards(id INTEGER PRIMARY KEY, title TEXT, category TEXT, content TEXT, digest TEXT UNIQUE, uses INTEGER DEFAULT 1, verified_at TEXT)")
@@ -92,6 +95,8 @@ class PhraseLibrary:
         self.load_drive_odt_protocols()
         self.normalize_categories()
         self.install_bundled_layouts()
+        from template_library_tools import rebuild_import_phrase_refs
+        rebuild_import_phrase_refs(self)
         from adaptive_completion import AdaptiveMemory
         self.adaptive = AdaptiveMemory(self.db)
         from radiology_ai import LocalAI
@@ -263,15 +268,22 @@ class PhraseLibrary:
                         self.db.execute("INSERT OR IGNORE INTO phrases(text,count,source,category) VALUES(?,1,'Встроенный протокол',?)", (phrase,category))
         self.db.commit()
 
-    def suggestions(self, prefix: str, limit: int = 12):
+    def suggestions(self, prefix: str, limit: int = 12, kind: str = ""):
         if len(prefix.strip()) < 2:
             return []
         return [r[0] for r in self.db.execute(
-            """SELECT text FROM phrases WHERE casefold(text) LIKE ? AND
-            ((source!='Встроенный протокол' AND source NOT LIKE 'Google Drive: %')
-             OR text IN (SELECT text FROM complete_builtin_phrases))
-            ORDER BY (source='Личный стандарт') DESC, count DESC LIMIT ?""",
-            (prefix.strip().casefold() + "%", limit)).fetchall()]
+            """SELECT p.text FROM phrases p WHERE casefold(p.text) LIKE ? AND
+            ((p.source!='Встроенный протокол' AND p.source NOT LIKE 'Google Drive: %')
+             OR p.text IN (SELECT text FROM complete_builtin_phrases))
+            AND (p.source='Личный стандарт'
+                 OR NOT EXISTS(SELECT 1 FROM template_import_sources s WHERE s.source=p.source)
+                 OR (? IN ('КТ','МРТ') AND EXISTS(
+                     SELECT 1 FROM template_import_phrase_refs r
+                     JOIN template_import_meta m ON m.template_id=r.template_id
+                     JOIN templates t ON t.id=r.template_id
+                     WHERE r.text=p.text AND m.modality=?)))
+            ORDER BY (p.source='Личный стандарт') DESC, p.count DESC LIMIT ?""",
+            (prefix.strip().casefold() + "%", kind, kind, limit)).fetchall()]
 
     def add(self, text: str, source: str, category: str):
         text = re.sub(r"\s+", " ", text).strip(" •-—\t\r\n")
@@ -1334,7 +1346,9 @@ class MainWindow(QMainWindow):
         before = cursor.block().text().encode('utf-16-le')[:cursor.positionInBlock()*2].decode('utf-16-le')
         match = re.search(r'(\S{2,})$', before)
         prefix = match.group(1) if match else ''
-        normal = self.library.suggestions(prefix, 20) if prefix else []
+        document=self.editor.toPlainText();self.protocol_context.update(document,self.editor.document().revision())
+        document_state=self.protocol_context.at_qt(cursor.position())
+        normal = self.library.suggestions(prefix,20,document_state['modality']) if prefix else []
         self._adaptive_options = {}
         if self.library.get_setting('adaptive_enabled') != '0':
             for candidate in self.library.adaptive.suggest(before):
@@ -1346,8 +1360,6 @@ class MainWindow(QMainWindow):
         self._library_options={}
         from radiology_ai import classify
         from context_retrieval import context_key
-        document=self.editor.toPlainText();self.protocol_context.update(document,self.editor.document().revision())
-        document_state=self.protocol_context.at_qt(cursor.position())
         after=cursor.block().text().encode('utf-16-le')[cursor.positionInBlock()*2:].decode('utf-16-le')
         completion_area=document_state['area'] if self.library.ai.enabled('auto_area') else ''
         if not cursor.hasSelection() and document_state['section']!='method':
