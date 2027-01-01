@@ -101,7 +101,7 @@ class ApplicationTests(unittest.TestCase):
         self.window.favorites.items.setCurrentRow(0); self.window.favorites.open_current()
         self.assertEqual(self.window.editor.toPlainText(),'Контуры ровные.')
 
-    def test_explicit_save_and_docx_export_both_verify_document(self):
+    def test_explicit_save_and_docx_export_record_saved_not_verified(self):
         from test_adaptive_completion import SAMPLE
         self.window.editor.setPlainText(SAMPLE)
         exported=Path(self.tmp.name)/'export-only.docx'
@@ -110,7 +110,8 @@ class ApplicationTests(unittest.TestCase):
         self.assertGreater(count_after_export,0)
         verified_after_export=self.window.library.db.execute(
             "SELECT count(*) FROM adaptive_continuations WHERE source='verified'").fetchone()[0]
-        self.assertGreater(verified_after_export,0)
+        self.assertEqual(verified_after_export,0)
+        self.assertEqual(self.window.library.db.execute("SELECT count(*) FROM adaptive_continuations WHERE source='saved'").fetchone()[0],count_after_export)
         # Re-saving precisely the same report must not double its weight.
         self.window.current_file=str(Path(self.tmp.name)/'verified.docx')
         self.assertTrue(self.window.save_file())
@@ -135,7 +136,7 @@ class ApplicationTests(unittest.TestCase):
         self.assertEqual(
             self.window.library.db.execute("SELECT count(*) FROM ai_sources").fetchone()[0],0)
 
-    def test_export_duplicate_dedup_and_new_verified_edit(self):
+    def test_export_duplicate_dedup_and_new_saved_edit(self):
         from test_adaptive_completion import SAMPLE
         target=Path(self.tmp.name)/'report.docx'
         self.window.editor.setPlainText(SAMPLE)
@@ -150,18 +151,19 @@ class ApplicationTests(unittest.TestCase):
         self.assertGreater(self.window.library.db.execute(
             "SELECT COALESCE(sum(uses),0) FROM adaptive_continuations").fetchone()[0],before)
 
-    def test_explicit_txt_save_also_verifies(self):
+    def test_explicit_txt_save_records_evidence(self):
         from test_adaptive_completion import SAMPLE
         self.window.editor.setPlainText(SAMPLE)
         self.window.current_file=str(Path(self.tmp.name)/'verified.txt')
         self.assertTrue(self.window.save_file())
         self.assertGreater(self.window.library.adaptive.count(),0)
 
-    def test_adaptive_saved_docx_tab_apply_and_undo(self):
+    def test_adaptive_explicitly_verified_docx_tab_apply_and_undo(self):
         from test_adaptive_completion import SAMPLE,QUERY
         self.window.editor.setPlainText(SAMPLE)
         self.window.current_file=str(Path(self.tmp.name)/'learn.docx')
         self.assertTrue(self.window.save_file())
+        self.window.learn_confirmed_description()
         self.assertGreater(self.window.library.adaptive.count(),0)
         self.window.show()
         self.window.editor.setPlainText('\n'*7+QUERY)

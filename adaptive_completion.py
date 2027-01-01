@@ -62,7 +62,7 @@ class AdaptiveMemory:
         db.commit()
 
     def learn(self,text,verified=False):
-        source='verified' if verified else 'saved'
+        source='explicit_verified' if verified else 'saved'
         signature=hashlib.sha256((source+'\n'+re.sub(r'\s+',' ',text).strip()).encode()).hexdigest()
         if self.db.execute('SELECT 1 FROM adaptive_documents WHERE signature=?',(signature,)).fetchone():return 0
         pairs=extract(text)
@@ -75,14 +75,15 @@ class AdaptiveMemory:
                     DO UPDATE SET uses=uses+1,updated=excluded.updated''',(context,suffix,separator,area,tail,source,time.time()))
         return len(pairs)
 
-    def suggest(self,before,limit=3):
+    def suggest(self,before,limit=3,*,explicit_only=False):
         # Never append a clinical clause to a half-typed word.
         if not before or (not before[-1].isspace() and before[-1] not in ',;:'):return []
         query=tokens(before[-220:]); q=set(query)
         if not (q&ANCHORS or len(q)>=2):return []
         area=region(before); ranked={}
         rows=self.db.execute('''SELECT context,suffix,separator,region,tail,source,uses FROM adaptive_continuations
-            ORDER BY (source='verified') DESC,updated DESC LIMIT 3000''').fetchall()
+            WHERE source='explicit_verified' OR (source='saved' AND ?=0)
+            ORDER BY (source='explicit_verified') DESC,updated DESC LIMIT 3000''',(int(explicit_only),)).fetchall()
         for context,suffix,separator,stored_area,tail,source,uses in rows:
             stored=set(context.split())
             if not (q&stored&ANCHORS or (len(query)>=2 and query[-2:]==context.split()[-2:])):continue
@@ -93,8 +94,8 @@ class AdaptiveMemory:
             if len(q)>2 and overlap<0.5:continue
             first=tokens(suffix)[:2]
             if len(first)==2 and set(first)<=q:continue
-            score=(source=='verified',overlap,-len(stored-q),min(uses,10000),len(q&stored),len(suffix),separator!=' ',suffix)
-            candidate={'text':suffix,'separator':separator,'verified':source=='verified'}
+            score=(source=='explicit_verified',overlap,-len(stored-q),min(uses,10000),len(q&stored),len(suffix),separator!=' ',suffix)
+            candidate={'text':suffix,'separator':separator,'verified':source=='explicit_verified'}
             if suffix not in ranked or score>ranked[suffix][0]:ranked[suffix]=(score,candidate)
         return [value[1] for value in sorted(ranked.values(),key=lambda value:value[0],reverse=True)[:limit]]
 

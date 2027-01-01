@@ -49,6 +49,23 @@ class AdaptiveTests(unittest.TestCase):
         self.memory.clear_saved()
         self.assertTrue(self.memory.suggest(QUERY))
         self.assertTrue(all(x['verified'] for x in self.memory.suggest(QUERY)))
+    def test_legacy_mixed_provenance_is_retained_but_not_suggested(self):
+        self.memory.learn(SAMPLE,verified=True)
+        self.db.execute("UPDATE adaptive_continuations SET source='verified'")
+        import hashlib
+        self.db.execute("UPDATE adaptive_documents SET source='verified',signature=?",(hashlib.sha256(("verified\n"+SAMPLE).encode()).hexdigest(),))
+        self.db.commit()
+        old_count=self.memory.count()
+        self.assertFalse(self.memory.suggest(QUERY))
+        self.assertEqual(self.memory.count(),old_count)
+        self.memory.learn(SAMPLE)
+        self.assertFalse(self.memory.suggest(QUERY,explicit_only=True))
+        self.memory.learn(SAMPLE,verified=True)
+        self.assertTrue(self.memory.suggest(QUERY,explicit_only=True))
+        self.memory.clear_saved()
+        self.assertTrue(self.memory.suggest(QUERY,explicit_only=True))
+        self.assertEqual(self.db.execute("SELECT count(*) FROM adaptive_continuations WHERE source='verified'").fetchone()[0],old_count)
+
     def test_persistence(self):
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)/'memory.sqlite'

@@ -72,7 +72,12 @@ class FavoritesPanel(QWidget):
         if key is None or not self.window.confirm_discard(): return
         row = self.db.execute('SELECT html FROM favorites WHERE id=?',(key,)).fetchone()
         if row:
+            self.window._accept_events=[]
+            self.window.protocol_context.clear()
+            self.window.completion_index.shortlist=None
+            if hasattr(self.window,'hybrid'):self.window.hybrid.reset()
             self.window.editor.setHtml(row[0])
+            self.window._inserted_template_baseline=self.window.editor.toPlainText()
             self.window.current_file = None
             self.window.editor.document().setModified(False)
             self.window.editor.setFocus()

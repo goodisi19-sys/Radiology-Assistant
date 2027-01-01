@@ -85,7 +85,7 @@ class AISettings(QDialog):
             item=QListWidgetItem(f'Слово: {word} ({n})');item.setData(Qt.ItemDataRole.UserRole,('word',word));self.items.addItem(item)
         for phrase,n in ai.db.execute('SELECT phrase,sum(uses) FROM ai_ngrams GROUP BY phrase ORDER BY sum(uses) DESC LIMIT 500'):
             self.items.addItem(phrase)
-        for phrase, in ai.db.execute("SELECT DISTINCT suffix FROM adaptive_continuations WHERE source='verified' LIMIT 200"):
+        for phrase, in ai.db.execute("SELECT DISTINCT suffix FROM adaptive_continuations WHERE source='explicit_verified' LIMIT 200"):
             if phrase not in ai.excluded:self.items.addItem(phrase)
         for phrase,count in ai.db.execute('SELECT phrase,sum(accepted_count) FROM user_phrase_memory GROUP BY phrase ORDER BY sum(accepted_count) DESC LIMIT 100'):
             item=QListWidgetItem(f'Продолжение ({count}): '+phrase);item.setData(Qt.ItemDataRole.UserRole,('phrase',phrase));self.items.addItem(item)

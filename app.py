@@ -460,7 +460,7 @@ class MainWindow(QMainWindow):
         self.phrase_memory=PhraseMemory(self.library)
         self.protocol_context=ProtocolContextState()
         self._accept_events=[]
-        self._inserted_template_baseline=None
+        self._inserted_template_baseline=""
         self.current_file = None
         self._closing = False
         self.setWindowTitle(APP_NAME)
@@ -723,7 +723,7 @@ class MainWindow(QMainWindow):
 
     def new_file(self):
         if not self.confirm_discard(): return
-        self._accept_events=[];self.protocol_context.clear();self._inserted_template_baseline=None;self.completion_index.shortlist=None
+        self._accept_events=[];self.protocol_context.clear();self._inserted_template_baseline="";self.completion_index.shortlist=None
         if hasattr(self,'hybrid'):self.hybrid.reset()
         self.editor.clear(); self.current_file=None; self.editor.document().setModified(False); self.update_status()
 
@@ -736,9 +736,10 @@ class MainWindow(QMainWindow):
                 from document_io import read_docx
                 text = read_docx(path)
             else: text = Path(path).read_text(encoding="utf-8")
-            self._accept_events=[];self.protocol_context.clear();self._inserted_template_baseline=None;self.completion_index.shortlist=None
+            self._accept_events=[];self.protocol_context.clear();self._inserted_template_baseline="";self.completion_index.shortlist=None
             if hasattr(self,'hybrid'):self.hybrid.reset()
             self.editor.setPlainText(text)
+            self._inserted_template_baseline=self.editor.toPlainText()
             self.current_file=path; self.editor.document().setModified(False); self.update_status()
         except Exception as e: QMessageBox.critical(self,"Ошибка открытия",str(e))
     def save_file(self):
@@ -764,14 +765,22 @@ class MainWindow(QMainWindow):
         self.learn_saved_description()
 
     def learn_saved_description(self):
-        if not self.library.ai.enabled('self_learning'):
-            return
+        # A successful save records a new comparison point, even when learning
+        # is disabled. A missing baseline is not evidence that the whole report
+        # is new. Ignore punctuation/case changes made by automatic formatting.
         from difflib import SequenceMatcher
         from radiology_ai import safe_lines
-        lines = self.editor.toPlainText().splitlines()
-        baseline = (self._inserted_template_baseline or '').splitlines()
+        from report_format import format_report
+        current = self.editor.toPlainText()
+        previous = self._inserted_template_baseline
+        self._inserted_template_baseline = current
+        if previous is None or not self.library.ai.enabled('self_learning'):
+            return
+        lines = format_report(current).splitlines()
+        compare_before = [line.strip() for line in format_report(previous).splitlines()]
+        compare_after = [line.strip() for line in lines]
         changed = []
-        for operation, _, _, start, end in SequenceMatcher(None, baseline, lines, autojunk=False).get_opcodes():
+        for operation, _, _, start, end in SequenceMatcher(None, compare_before, compare_after, autojunk=False).get_opcodes():
             if operation in ('replace', 'insert'):
                 changed.extend(lines[start:end])
         text = '\n'.join(safe_lines('\n'.join(changed)))
@@ -779,7 +788,7 @@ class MainWindow(QMainWindow):
             return
         try:
             if self.library.get_setting('adaptive_enabled') != '0':
-                self.library.adaptive.learn(text, verified=True)
+                self.library.adaptive.learn(text, verified=False)
             self.library.ai.learn_text(text, confirmed=True, store_examples=False)
         except sqlite3.Error:
             self.library.db.rollback()
@@ -797,7 +806,7 @@ class MainWindow(QMainWindow):
     def adaptive_info(self):
         QMessageBox.information(self, 'Адаптивное продолжение',
             f'Сохранено продолжений: {self.library.adaptive.count()}.\n'
-            'Память пополняется после успешного сохранения (Ctrl+S), подтверждения текста или верификации стандарта. '
+            'При сохранении (Ctrl+S) учитываются только изменённые строки. Личный стандарт создаётся только явным подтверждением текста или верификацией. Старые записи с неоднозначным происхождением сохранены, но не используются как личные стандарты. '
             'Продолжения с цифрами, уровнями и явно указанной стороной не предлагаются. '
             'После пробела выбирайте продолжение по Tab или щелчком; Enter оставляет новый абзац. '
             'Это варианты из вашей базы, а не вывод о текущем исследовании.')
@@ -1351,9 +1360,9 @@ class MainWindow(QMainWindow):
         normal = self.library.suggestions(prefix,20,document_state['modality']) if prefix else []
         self._adaptive_options = {}
         if self.library.get_setting('adaptive_enabled') != '0':
-            for candidate in self.library.adaptive.suggest(before):
+            for candidate in self.library.adaptive.suggest(before, explicit_only=True):
                 if not candidate['verified'] or candidate['text'] in self.library.ai.excluded: continue
-                label = ('Продолжить — личный стандарт (Tab): ' if candidate['verified'] else 'Продолжить — моя база (Tab): ') + candidate['text']
+                label = 'Продолжить — личный стандарт (Tab): ' + candidate['text']
                 self._adaptive_options[label] = candidate
         personal = [phrase for phrase in normal if self.library.db.execute("SELECT 1 FROM phrases WHERE text=? AND source='Личный стандарт'", (phrase,)).fetchone()]
         self._word_options={}
