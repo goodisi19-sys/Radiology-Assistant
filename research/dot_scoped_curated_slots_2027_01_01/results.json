@@ -1,0 +1,29 @@
+{
+  "stock_structural_coverage": {
+    "all_phrase_scope_pairs": 3951,
+    "known_scope_pairs": 2847,
+    "potentially_admissible_pairs": 2
+  },
+  "synthetic_outcomes": {
+    "positive_accepted": 10,
+    "stock_recall": 0,
+    "curated_recall": 10,
+    "wrong_modality_hit": 0,
+    "wrong_region_hit": 0,
+    "disabled_hit": 0,
+    "method_hit": 0,
+    "negative_rejected": 4
+  },
+  "typed_literal_chars_saved": {
+    "total": 270,
+    "mean": 27,
+    "min": 18,
+    "max": 48
+  },
+  "lookup_only_latency_ms": {
+    "samples": 300,
+    "p50": 0.025407,
+    "p95": 0.06077
+  },
+  "limitations": "Synthetic, preselected grammar skeletons; not independent personal clinical reports or target PC. No patient values copied; user still types all placeholders. Raw source never stored by prototype."
+}
