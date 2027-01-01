@@ -1,0 +1,95 @@
+{
+  "scope": "180 source-backed real-prefix cases; retrieval source already indexed, not independent clinical validation; top8 fixed; no runtime integration",
+  "revision": "8d4ea05d7c793bc812879ca18e7e310ac4cb228f",
+  "model": "ARGA100/ru-reranker-modernbert-small",
+  "runtime": "torch 2.16.0+cpu",
+  "threads": 2,
+  "float32": true,
+  "load_ms": 518.73,
+  "metrics": {
+    "lexical": {
+      "n": 180,
+      "top1": 100,
+      "top3": 153,
+      "mrr": 0.7204
+    },
+    "model_prefix": {
+      "n": 180,
+      "top1": 56,
+      "top3": 136,
+      "mrr": 0.5612
+    },
+    "fusion_prefix": {
+      "n": 180,
+      "top1": 86,
+      "top3": 147,
+      "mrr": 0.6738
+    },
+    "model_prior": {
+      "n": 180,
+      "top1": 58,
+      "top3": 133,
+      "mrr": 0.5623
+    },
+    "fusion_prior": {
+      "n": 180,
+      "top1": 91,
+      "top3": 147,
+      "mrr": 0.6808
+    }
+  },
+  "latency_ms": {
+    "prefix": {
+      "median": 49.802,
+      "p95": 195.539
+    },
+    "prior": {
+      "median": 86.576,
+      "p95": 208.434
+    }
+  },
+  "changed": {
+    "model_prefix": {
+      "improved": 30,
+      "worsened": 91
+    },
+    "fusion_prefix": {
+      "improved": 36,
+      "worsened": 56
+    },
+    "model_prior": {
+      "improved": 32,
+      "worsened": 91
+    },
+    "fusion_prior": {
+      "improved": 36,
+      "worsened": 56
+    }
+  },
+  "synthetic_contrast_correct": 5,
+  "synthetic_contrast_total": 6,
+  "peak_RSS_kib": 634204,
+  "model_metadata": {
+    "id": "ARGA100/ru-reranker-modernbert-small",
+    "revision": "8d4ea05d7c793bc812879ca18e7e310ac4cb228f",
+    "license": "mit",
+    "files": {
+      "config.json": {
+        "bytes": 2704,
+        "sha256": "d310efda20db318842c5ebe83768368ee91068705abfccc5d7cd0d1e80c10cd0"
+      },
+      "model.safetensors": {
+        "bytes": 138166484,
+        "sha256": "5e13407da1fdb11fc4b5ca660daea6edbecfa25825665b776eb115cffc402e4b"
+      },
+      "tokenizer.json": {
+        "bytes": 4753524,
+        "sha256": "aa2ff764ddaa8ca50f1e9f4f5b7c43a0ccf7b9d821d6339788856becf0d81026"
+      },
+      "tokenizer_config.json": {
+        "bytes": 571,
+        "sha256": "067fd421ef318f02c030642f1d13c9357a0e337b05147fb746a0c088bde85cf2"
+      }
+    }
+  }
+}
