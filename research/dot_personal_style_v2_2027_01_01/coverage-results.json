@@ -1,0 +1,13 @@
+{
+  "counts": {
+    "sources": 478,
+    "unique_phrase_scope_pairs": 3951,
+    "known_scope_pairs": 2847,
+    "strictly_language_safe_pairs": 227
+  },
+  "by_modality": {
+    "МРТ": 2847,
+    "МРТ_eligible": 227
+  },
+  "fraction_of_known_scope": 0.07973305233579206
+}
