@@ -1,7 +1,7 @@
 name: RAD opt-in Windows tests
 on:
   push:
-    branches: [experiment/dot-context-optin-2026-12-30, experiment/dot-personal-provenance-2027-01-01]
+    branches: [experiment/dot-context-optin-2026-12-30, experiment/dot-personal-provenance-2027-01-01, experiment/dot-quick-line-scope-2027-01-01]
   workflow_dispatch:
 permissions:
   contents: read

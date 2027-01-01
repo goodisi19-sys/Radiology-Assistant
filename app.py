@@ -102,6 +102,7 @@ class PhraseLibrary:
         from radiology_ai import LocalAI
         self.ai = LocalAI(self.db, self.db.execute('SELECT content,category FROM templates').fetchall())
         self.db.execute("CREATE TABLE IF NOT EXISTS quick_line_details(text TEXT PRIMARY KEY, category TEXT NOT NULL, builtin INTEGER NOT NULL DEFAULT 0)")
+        self.db.execute("CREATE TABLE IF NOT EXISTS quick_line_scope(text TEXT PRIMARY KEY, mode TEXT NOT NULL)")
         builtins=json.loads(bundled_data_path('quick_lines.json').read_text(encoding='utf-8'))['lines']
         self.db.executemany('INSERT OR IGNORE INTO quick_line_details VALUES(?,?,1)',[(t,self.guess_category(t)) for t in builtins])
         for (content,) in self.db.execute('SELECT content FROM verified_standards').fetchall():
@@ -118,17 +119,33 @@ class PhraseLibrary:
             rows=[r[1] for r in self.ai.search(query,[(n,t) for n,(t,) in enumerate(self.db.execute('SELECT text FROM quick_lines'))])]
         return rows
 
-    def add_quick_line(self, text, category=None):
+    def add_quick_line(self, text, category=None, scope=None):
         text = text.strip()
         if not text: return False
         identity=lambda t:re.sub(r'\s+',' ',t).strip().casefold()
         if any(identity(t)==identity(text) for t, in self.db.execute('SELECT text FROM quick_lines')):return False
         if len(text) > 12000: raise ValueError('Выберите строку или фрагмент до 12 000 символов.')
+        from quick_line_scope import SCOPES
+        if scope is not None and scope not in SCOPES:raise ValueError('Неизвестный вид исследования.')
         result = self.db.execute("INSERT OR IGNORE INTO quick_lines(text) VALUES(?)", (text,))
         from radiology_ai import classify
         self.db.execute('INSERT OR IGNORE INTO quick_line_details VALUES(?,?,0)',(text,category or classify(text,self.guess_category(text))))
+        if scope is not None:self.set_quick_scope(text,scope,commit=False)
         self.db.commit()
         return result.rowcount > 0
+
+    def get_quick_scope(self,text):
+        row=self.db.execute('SELECT mode FROM quick_line_scope WHERE text=?',(text,)).fetchone()
+        return row[0] if row else None
+
+    def set_quick_scope(self,text,scope,*,commit=True):
+        from quick_line_scope import SCOPES
+        if scope not in SCOPES:raise ValueError('Неизвестный вид исследования.')
+        row=self.db.execute('SELECT builtin FROM quick_line_details WHERE text=?',(text,)).fetchone()
+        if not row or row[0]:return False
+        self.db.execute('INSERT INTO quick_line_scope VALUES(?,?) ON CONFLICT(text) DO UPDATE SET mode=excluded.mode',(text,scope))
+        if commit:self.db.commit()
+        return True
 
     def get_setting(self, key):
         row = self.db.execute("SELECT value FROM app_settings WHERE key=?", (key,)).fetchone()
@@ -855,10 +872,12 @@ class MainWindow(QMainWindow):
         text = cursor.selectedText().replace('\u2029', '\n')
         if not text.strip(): return
         try:
-            added = self.library.add_quick_line(text)
+            from quick_line_scope import header_scope
+            scope=header_scope(self.editor.toPlainText())
+            added = self.library.add_quick_line(text,scope=scope)
             self.refresh_phrases()
             if hasattr(self, 'quick_listing'): self.populate_quick_dialog()
-            self.statusBar().showMessage('Строка добавлена в быстрые строки.' if added else 'Эта строка уже есть в списке.', 5000)
+            self.statusBar().showMessage(('Строка добавлена в быстрые строки'+(' ('+scope+')' if scope else '')+'.') if added else 'Эта строка уже есть в списке.', 5000)
         except Exception as exc: QMessageBox.warning(self, 'Быстрые строки', str(exc))
 
     def fragment_target(self):
@@ -908,7 +927,8 @@ class MainWindow(QMainWindow):
         self.quick_listing.clear()
         for text in self.library.quick_lines(self.quick_search.text()):
             item = QListWidgetItem(text)
-            item.setToolTip(text)
+            scope=self.library.get_quick_scope(text)
+            item.setToolTip(text+('\nВид исследования: '+scope if scope else '\nВид исследования: без явной привязки'))
             self.quick_listing.addItem(item)
 
     def show_quick_lines(self):
@@ -933,12 +953,27 @@ class MainWindow(QMainWindow):
             button = QPushButton('Вставить выбранную строку')
             button.clicked.connect(insert_line)
             layout.addWidget(button)
-            for label,action in [('Категория выбранной строки',lambda:self.edit_quick_line(category_only=True)),('Редактировать пользовательскую строку',self.edit_quick_line),('Удалить пользовательскую строку',self.remove_quick_line)]:
+            for label,action in [('Категория выбранной строки',lambda:self.edit_quick_line(category_only=True)),('Вид исследования выбранной строки',self.edit_quick_scope),('Редактировать пользовательскую строку',self.edit_quick_line),('Удалить пользовательскую строку',self.remove_quick_line)]:
                 tool=QPushButton(label);tool.clicked.connect(action);layout.addWidget(tool)
         self.populate_quick_dialog()
         self.quick_dialog.show()
         self.quick_dialog.raise_()
         self.quick_dialog.activateWindow()
+
+    def edit_quick_scope(self, *_):
+        item=self.quick_listing.currentItem()
+        if not item:return
+        text=item.text()
+        row=self.library.db.execute('SELECT builtin FROM quick_line_details WHERE text=?',(text,)).fetchone()
+        if not row or row[0]:
+            QMessageBox.information(self,'Быстрые строки','Встроенные строки не изменяются; сохраните свой вариант.')
+            return
+        from quick_line_scope import SCOPES
+        current=self.library.get_quick_scope(text) or 'Общая'
+        options=list(SCOPES)
+        value,ok=QInputDialog.getItem(self.quick_dialog,'Вид исследования','Подсказка появляется только в выбранном виде исследования:',options,current=options.index(current),editable=False)
+        if ok and self.library.set_quick_scope(text,value):
+            self.completion_index.sync();self.populate_quick_dialog();self.refresh_phrases()
 
     def edit_quick_line(self, checked=False, category_only=False):
         item=self.quick_listing.currentItem()
@@ -954,8 +989,9 @@ class MainWindow(QMainWindow):
         else:
             value,ok=QInputDialog.getMultiLineText(self.quick_dialog,'Быстрая строка','Проверенный текст (встроенная строка сохранится как отдельный вариант):',old)
             if not ok or not value.strip() or value==old:return
-            if self.library.add_quick_line(value,category) and not builtin:
-                self.library.db.execute('DELETE FROM quick_lines WHERE text=?',(old,));self.library.db.execute('DELETE FROM quick_line_details WHERE text=?',(old,));self.library.db.commit()
+            scope=self.library.get_quick_scope(old)
+            if self.library.add_quick_line(value,category,scope=scope) and not builtin:
+                self.library.db.execute('DELETE FROM quick_lines WHERE text=?',(old,));self.library.db.execute('DELETE FROM quick_line_details WHERE text=?',(old,));self.library.db.execute('DELETE FROM quick_line_scope WHERE text=?',(old,));self.library.db.commit()
         self.populate_quick_dialog();self.refresh_phrases()
 
     def remove_quick_line(self):
@@ -966,7 +1002,7 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self,'Быстрые строки','Исходная строка библиотеки сохранена. Можно создать и редактировать её вариант.');return
         if QMessageBox.question(self,'Быстрые строки','Удалить пользовательскую строку?')!=QMessageBox.StandardButton.Yes:return
         with self.library.db:
-            self.library.db.execute('DELETE FROM quick_lines WHERE text=?',(text,));self.library.db.execute('DELETE FROM quick_line_details WHERE text=?',(text,))
+            self.library.db.execute('DELETE FROM quick_lines WHERE text=?',(text,));self.library.db.execute('DELETE FROM quick_line_details WHERE text=?',(text,));self.library.db.execute('DELETE FROM quick_line_scope WHERE text=?',(text,))
         self.populate_quick_dialog();self.refresh_phrases()
 
     def import_folder(self):
@@ -1346,7 +1382,8 @@ class MainWindow(QMainWindow):
         if before.endswith((' ', ';', ',')):
             self.protocol_context.update(self.editor.toPlainText(),self.editor.document().revision())
             state=self.protocol_context.at_qt(cursor.position())
-            self.completion_index.suggest(before,'',state['area'],state['modality'],30)
+            from quick_line_scope import header_scope
+            self.completion_index.suggest(before,'',state['area'],state['modality'],30,strict_kind=header_scope(self.editor.toPlainText()) or '')
     def update_suggestions(self):
         if self._closing or not hasattr(self,'completer'): return
         if not self.library.ai.enabled('smart_completion'):
@@ -1372,7 +1409,8 @@ class MainWindow(QMainWindow):
         after=cursor.block().text().encode('utf-16-le')[cursor.positionInBlock()*2:].decode('utf-16-le')
         completion_area=document_state['area'] if self.library.ai.enabled('auto_area') else ''
         if not cursor.hasSelection() and document_state['section']!='method':
-            candidates=self.completion_index.suggest(before,after,completion_area,document_state['modality'],30)
+            from quick_line_scope import header_scope
+            candidates=self.completion_index.suggest(before,after,completion_area,document_state['modality'],30,strict_kind=header_scope(document) or '')
             neural_key=context_key('completion',before,after,completion_area,document_state['modality'],[c['source_id']+c['suffix'] for c in candidates],model='rubert-tiny2-v1')
             semantic=getattr(getattr(self,'hybrid',None),'completion_scores',{}).get(neural_key,{}) if self.library.ai.enabled('neural_enabled') and self.library.get_setting('bert_phrase_rerank')=='1' else {}
             context_bonus={}

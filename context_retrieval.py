@@ -28,6 +28,11 @@ class ContextIndex:
                 if not existed:self.db.execute("INSERT INTO window_fts(window_fts) VALUES('rebuild')")
             except sqlite3.OperationalError:pass
         self.generation=0;self.shortlist=None;self.query_count=0;self.lookup_times=deque(maxlen=128);self.sync()
+    def quick_scopes(self):
+        db=self.library.db
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='quick_line_scope'").fetchone():return {}
+        return dict(db.execute("SELECT q.id,s.mode FROM quick_lines q JOIN quick_line_scope s ON s.text=q.text"))
+
     def records(self):
         db=self.library.db
         rows=db.execute("SELECT t.id,t.title,COALESCE(l.content,t.content),t.category FROM templates t LEFT JOIN template_layouts l ON l.template_id=t.id AND l.original_digest=raw_digest(t.content) WHERE COALESCE(l.kind,'')!='base-evidence'").fetchall()
@@ -41,12 +46,17 @@ class ContextIndex:
             yield 'template:'+str(key),body,area,kind,False,'Библиотека'
         for key,body,area in db.execute("SELECT rowid,text,category FROM phrases WHERE source='Личный стандарт'"):yield 'phrase:'+str(key),body,area,modality(body),True,'Личный стандарт'
         for key,body,area in db.execute('SELECT id,content,category FROM verified_standards'):yield 'verified:'+str(key),body,area,modality(body[:300]),True,'Личный стандарт'
+        quick_scope=self.quick_scopes()
         for key,body,area,builtin in db.execute("""SELECT q.id,q.text,COALESCE(d.category,''),COALESCE(d.builtin,1)
             FROM quick_lines q LEFT JOIN quick_line_details d ON d.text=q.text"""):
             label='Быстрая строка' if builtin else 'Моя быстрая строка'
-            yield 'quick:'+str(key),body,area,modality(body[:300]),not bool(builtin),label
+            mode=quick_scope.get(key)
+            kind=('' if mode=='Общая' else mode) if mode is not None else modality(body[:300])
+            yield 'quick:'+str(key),body,area,kind,not bool(builtin),label
     def sync(self):
         started=time.perf_counter();seen=set();changed=False;phrases=0;word_count=0
+        previous_scope=getattr(self,'explicit_quick_scope',{}).copy()
+        self.explicit_quick_scope={'quick:'+str(key):value for key,value in self.quick_scopes().items()}
         with self.db:
             for key,body,area,kind,verified,source in self.records():
                 seen.add(key);digest=hashlib.sha256((str(self.VERSION)+body+area+kind+str(verified)).encode()).hexdigest()
@@ -71,7 +81,7 @@ class ContextIndex:
                                 if self.fts:self.db.execute('INSERT INTO window_fts(rowid,context) VALUES(?,?)',(cur.lastrowid,context))
             for key, in self.db.execute('SELECT id FROM sources').fetchall():
                 if key not in seen:self._delete(key);changed=True
-        if changed:self.generation+=1;self.shortlist=None
+        if changed or previous_scope!=self.explicit_quick_scope:self.generation+=1;self.shortlist=None
         self.source_versions=dict(self.db.execute('SELECT id,digest FROM sources'))
         self.library_changes=self.library.db.total_changes
         self.sync_ms=(time.perf_counter()-started)*1000
@@ -79,7 +89,7 @@ class ContextIndex:
         if self.fts:
             for rowid,context in self.db.execute('SELECT id,context FROM windows WHERE source_id=?',(key,)).fetchall():self.db.execute("INSERT INTO window_fts(window_fts,rowid,context) VALUES('delete',?,?)",(rowid,context))
         self.db.execute('DELETE FROM windows WHERE source_id=?',(key,));self.db.execute('DELETE FROM sources WHERE id=?',(key,))
-    def retrieve(self,context,area='',kind='',limit=40):
+    def retrieve(self,context,area='',kind='',limit=40,*,strict_kind=None):
         terms=norm(context).split()[-5:]
         if len(terms)<2:return []
         self.query_count+=1;lookup_started=time.perf_counter()
@@ -105,7 +115,11 @@ class ContextIndex:
                     matched=True;break
             if not matched or not safe_suffix(suffix,context):continue
             if region and area and area!='Другие исследования' and region not in (area,'Другие исследования','Общее','Общие исследования'):continue
-            if mode and kind and mode!=kind:continue
+            scope=self.explicit_quick_scope.get(source)
+            if scope is not None:
+                strict=kind if strict_kind is None else strict_kind
+                if scope!='Общая' and (scope not in ('МРТ','КТ') or scope!=strict):continue
+            elif mode and kind and mode!=kind:continue
             bonus=25 if label=='Моя быстрая строка' else 6 if label=='Быстрая строка' else 0
             score=length*4+verified*8+bonus+(region==area)*3+(mode==kind)*2-float(bm)*.01
             ranked.append((score,{'suffix':suffix,'phrase':phrase,'display_phrase':slots_from_source(phrase) or phrase,
@@ -115,7 +129,7 @@ class ContextIndex:
         for score,value in sorted(ranked,key=lambda x:-x[0]):unique.setdefault((value['context'],value['suffix']),value)
         self.lookup_times.append((time.perf_counter()-lookup_started)*1000)
         return list(unique.values())[:limit]
-    def suggest(self,before,after='',area='',kind='',limit=8):
+    def suggest(self,before,after='',area='',kind='',limit=8,*,strict_kind=None):
         if self.library.db.total_changes!=self.library_changes:self.sync()
         clause=re.split(r';\s*|(?<=[.!?])\s+',before)[-1]
         matches=list(WORDS.finditer(clause))
@@ -124,10 +138,10 @@ class ContextIndex:
         tail='' if boundary else matches[-1].group()
         anchor=clause if boundary else clause[:matches[-1].start()]
         # Cache a broad shortlist on the previous complete context. Individual letters filter RAM.
-        cachekey=(norm(anchor),area,kind,self.generation,norm(after))
+        cachekey=(norm(anchor),area,kind,strict_kind,self.generation,norm(after))
         if self.shortlist is None or self.shortlist[0]!=cachekey:
             query=anchor if len(WORDS.findall(anchor))>=2 else clause
-            self.shortlist=(cachekey,self.retrieve(query,area,kind,60),len(WORDS.findall(anchor))<2)
+            self.shortlist=(cachekey,self.retrieve(query,area,kind,60,strict_kind=strict_kind),len(WORDS.findall(anchor))<2)
         pool=self.shortlist[1];out=[]
         for item in pool:
             suffix=item['suffix']
