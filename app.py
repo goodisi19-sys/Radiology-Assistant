@@ -873,11 +873,13 @@ class MainWindow(QMainWindow):
         if not text.strip(): return
         try:
             from quick_line_scope import header_scope
-            scope=header_scope(self.editor.toPlainText())
+            scope=header_scope(self.editor.toPlainText()) or 'Не определён'
             added = self.library.add_quick_line(text,scope=scope)
             self.refresh_phrases()
             if hasattr(self, 'quick_listing'): self.populate_quick_dialog()
-            self.statusBar().showMessage(('Строка добавлена в быстрые строки'+(' ('+scope+')' if scope else '')+'.') if added else 'Эта строка уже есть в списке.', 5000)
+            message='Строка добавлена в быстрые строки ('+scope+').'
+            if scope=='Не определён':message='Строка сохранена. Выберите вид исследования в быстрых строках, чтобы включить автоподсказку.'
+            self.statusBar().showMessage(message if added else 'Эта строка уже есть в списке.', 5000)
         except Exception as exc: QMessageBox.warning(self, 'Быстрые строки', str(exc))
 
     def fragment_target(self):
@@ -990,6 +992,7 @@ class MainWindow(QMainWindow):
             value,ok=QInputDialog.getMultiLineText(self.quick_dialog,'Быстрая строка','Проверенный текст (встроенная строка сохранится как отдельный вариант):',old)
             if not ok or not value.strip() or value==old:return
             scope=self.library.get_quick_scope(old)
+            if builtin and scope is None:scope='Не определён'
             if self.library.add_quick_line(value,category,scope=scope) and not builtin:
                 self.library.db.execute('DELETE FROM quick_lines WHERE text=?',(old,));self.library.db.execute('DELETE FROM quick_line_details WHERE text=?',(old,));self.library.db.execute('DELETE FROM quick_line_scope WHERE text=?',(old,));self.library.db.commit()
         self.populate_quick_dialog();self.refresh_phrases()

@@ -4,7 +4,7 @@ os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
 import tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch
-from PySide6.QtWidgets import QApplication,QFileDialog,QMessageBox
+from PySide6.QtWidgets import QApplication,QFileDialog,QMessageBox,QInputDialog
 from PySide6.QtGui import QTextCursor
 import app
 
@@ -86,6 +86,16 @@ class SavedProvenance(unittest.TestCase):
         cursor=self.w.editor.textCursor()
         cursor.select(QTextCursor.SelectionType.Document)
         self.w.add_selection_to_quick_lines(cursor)
+        self.assertEqual(self.w.library.get_quick_scope(phrase),'Не определён')
+        self.assertFalse(matches())
+        self.w.show_quick_lines()
+        for i in range(self.w.quick_listing.count()):
+            if self.w.quick_listing.item(i).text()==phrase:
+                self.w.quick_listing.setCurrentRow(i)
+                break
+        else:self.fail('Missing explicitly curated quick line')
+        with patch.object(QInputDialog,'getItem',return_value=('МРТ',True)):
+            self.w.edit_quick_scope()
         rows=matches()
         self.assertTrue(rows)
         self.assertEqual(rows[0]['source'],'Моя быстрая строка')

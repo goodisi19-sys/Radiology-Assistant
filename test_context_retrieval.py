@@ -129,3 +129,31 @@ class UnicodeContextTests(unittest.TestCase):
   qt=len(text[:position].encode('utf-16-le'))//2
   self.assertEqual(state.at_qt(qt)['section'],'description')
   self.assertEqual(state.at_qt(len(text.encode('utf-16-le'))//2)['section'],'conclusion')
+
+class ScopedShortlistTests(unittest.TestCase):
+ def test_scope_eligible_before_shortlist_limit(self):
+  for fts in (True,False):
+   with self.subTest(fts=fts), tempfile.TemporaryDirectory() as tmp:
+    lib=Library(Path(tmp)/'user.db')
+    lib.db.execute('CREATE TABLE quick_line_scope(text TEXT PRIMARY KEY,mode TEXT NOT NULL)')
+    # Distinct text, same relevant context, all wrong for MRI. Seed first
+    # so both the normal FTS priority and fallback insertion order matter.
+    for i in range(151):
+     phrase=f'Учебная контрольная формулировка используется в отдельной проверке вариант {i}.'
+     lib.db.execute('INSERT INTO quick_lines(text) VALUES(?)',(phrase,))
+     lib.db.execute('INSERT INTO quick_line_details VALUES(?,?,0)',(phrase,'ГМ'))
+     lib.db.execute('INSERT INTO quick_line_scope VALUES(?,?)',(phrase,'КТ'))
+    lib.db.commit();idx=ContextIndex(lib,fts=fts)
+    self.assertEqual(idx.fts,fts)
+    target='Учебная контрольная формулировка применяется для отдельной проверки без дополнительных замечаний.'
+    lib.db.execute('INSERT INTO templates VALUES(1,?,?,?)',('МРТ ГМ',target,'ГМ'));lib.db.commit()
+    idx.sync()
+    self.assertGreaterEqual(idx.db.execute("SELECT COUNT(*) FROM windows WHERE context='учебная контрольная' AND modality='КТ'").fetchone()[0],151)
+    got=idx.retrieve('Учебная контрольная','ГМ','МРТ',strict_kind='МРТ')
+    self.assertIn(target,[v['phrase'] for v in got])
+    self.assertFalse(any(v['modality']=='КТ' for v in got))
+    # First four-term pool contains only wrong-scope rows, but a shorter
+    # context can recover the appropriate source.
+    backed_off=idx.retrieve('используется в отдельной проверке','ГМ','МРТ',strict_kind='МРТ')
+    self.assertIn(target,[v['phrase'] for v in backed_off])
+    idx.close();lib.db.close()

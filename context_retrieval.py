@@ -20,6 +20,10 @@ class ContextIndex:
         self.db.execute('PRAGMA busy_timeout=1500');self.db.executescript('''CREATE TABLE IF NOT EXISTS sources(id TEXT PRIMARY KEY,digest TEXT);
         CREATE TABLE IF NOT EXISTS windows(id INTEGER PRIMARY KEY,source_id TEXT,context TEXT,suffix TEXT,phrase TEXT,area TEXT,modality TEXT,verified INTEGER,frequency INTEGER,source TEXT);
         CREATE INDEX IF NOT EXISTS context_prefix ON windows(context);CREATE INDEX IF NOT EXISTS window_source ON windows(source_id);''')
+        # A transient table mirrors explicit tags without a variable-length IN
+        # clause or changing persisted legacy windows. It enables scope checks
+        # before the shortlist cap in both SQL paths.
+        self.db.execute('CREATE TEMP TABLE eligible_quick_scope(source_id TEXT PRIMARY KEY,mode TEXT NOT NULL)')
         self._closed=False;self.fts=False
         if fts:
             try:
@@ -58,6 +62,9 @@ class ContextIndex:
         previous_scope=getattr(self,'explicit_quick_scope',{}).copy()
         self.explicit_quick_scope={'quick:'+str(key):value for key,value in self.quick_scopes().items()}
         with self.db:
+            if previous_scope!=self.explicit_quick_scope:
+                self.db.execute('DELETE FROM eligible_quick_scope')
+                self.db.executemany('INSERT INTO eligible_quick_scope VALUES(?,?)',self.explicit_quick_scope.items())
             for key,body,area,kind,verified,source in self.records():
                 seen.add(key);digest=hashlib.sha256((str(self.VERSION)+body+area+kind+str(verified)).encode()).hexdigest()
                 if self.db.execute('SELECT digest FROM sources WHERE id=?',(key,)).fetchone()==(digest,):continue
@@ -93,17 +100,30 @@ class ContextIndex:
         terms=norm(context).split()[-5:]
         if len(terms)<2:return []
         self.query_count+=1;lookup_started=time.perf_counter()
+        # Filter modality and region before LIMIT; otherwise high-priority
+        # but ineligible personal rows can starve every suitable library row.
+        strict=kind if strict_kind is None else strict_kind
+        eligibility="""( (q.mode IS NOT NULL AND
+                            (q.mode='Общая' OR (q.mode IN ('МРТ','КТ') AND q.mode=?)))
+                         OR (q.mode IS NULL AND (COALESCE(w.modality,'')='' OR ?='' OR w.modality=?)) )
+                         AND (COALESCE(w.area,'')='' OR ?='' OR ?='Другие исследования'
+                              OR w.area IN (?,'Другие исследования','Общее','Общие исследования'))"""
+        eligibility_args=(strict,kind,kind,area,area,area)
+        join=' LEFT JOIN eligible_quick_scope q ON q.source_id=w.source_id '
         if self.fts:
-            match=' AND '.join('"'+word.replace('"','""')+'"*' for word in terms[-4:])
-            rows=self.db.execute("SELECT w.*,bm25(window_fts) FROM window_fts JOIN windows w ON w.id=window_fts.rowid WHERE window_fts MATCH ? ORDER BY CASE w.source WHEN 'Моя быстрая строка' THEN 0 WHEN 'Личный стандарт' THEN 1 WHEN 'Быстрая строка' THEN 2 ELSE 3 END,bm25(window_fts) LIMIT 150",(match,)).fetchall()
-            if not rows:
-                match=' AND '.join('"'+word+'"*' for word in terms[-2:])
-                rows=self.db.execute("SELECT w.*,bm25(window_fts) FROM window_fts JOIN windows w ON w.id=window_fts.rowid WHERE window_fts MATCH ? ORDER BY CASE w.source WHEN 'Моя быстрая строка' THEN 0 WHEN 'Личный стандарт' THEN 1 WHEN 'Быстрая строка' THEN 2 ELSE 3 END,bm25(window_fts) LIMIT 150",(match,)).fetchall()
-            if not rows:
-                match='"'+terms[-2]+'"'
-                rows=self.db.execute("SELECT w.*,bm25(window_fts) FROM window_fts JOIN windows w ON w.id=window_fts.rowid WHERE window_fts MATCH ? ORDER BY CASE w.source WHEN 'Моя быстрая строка' THEN 0 WHEN 'Личный стандарт' THEN 1 WHEN 'Быстрая строка' THEN 2 ELSE 3 END,bm25(window_fts) LIMIT 150",(match,)).fetchall()
+            sql=("SELECT w.*,bm25(window_fts) FROM window_fts JOIN windows w ON w.id=window_fts.rowid"
+                 +join+"WHERE window_fts MATCH ? AND "+eligibility+
+                 " ORDER BY CASE w.source WHEN 'Моя быстрая строка' THEN 0 WHEN 'Личный стандарт' THEN 1 WHEN 'Быстрая строка' THEN 2 ELSE 3 END,bm25(window_fts) LIMIT 150")
+            matches=(' AND '.join('"'+word.replace('"','""')+'"*' for word in terms[-4:]),
+                     ' AND '.join('"'+word+'"*' for word in terms[-2:]),
+                     '"'+terms[-2]+'"')
+            rows=[]
+            for match in dict.fromkeys(matches):
+                rows=self.db.execute(sql,(match,*eligibility_args)).fetchall()
+                if rows:break
         else:
-            rows=self.db.execute('SELECT *,0 FROM windows WHERE context LIKE ? LIMIT 150',('%'+terms[-2]+'%',)).fetchall()
+            rows=self.db.execute('SELECT w.*,0 FROM windows w'+join+'WHERE w.context LIKE ? AND '+eligibility+' ORDER BY w.id LIMIT 150',
+                                 ('%'+terms[-2]+'%',*eligibility_args)).fetchall()
         ranked=[]
         for row in rows:
             key,source,stored,suffix,phrase,region,mode,verified,freq,label,bm=row

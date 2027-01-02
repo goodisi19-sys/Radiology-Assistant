@@ -5,6 +5,8 @@ from unittest.mock import patch
 os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
 from PySide6.QtWidgets import QApplication,QInputDialog,QMessageBox
 from PySide6.QtGui import QTextCursor
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from quick_line_scope import header_scope
 import app
 QT=QApplication.instance() or QApplication([])
@@ -78,4 +80,28 @@ class QuickScopeUI(unittest.TestCase):
   with patch.object(QMessageBox,'question',return_value=QMessageBox.StandardButton.Yes):self.w.remove_quick_line()
   self.assertIsNone(self.w.library.get_quick_scope(revised))
   self.assertNotIn(revised,self.popup('КТ ГМ','Учебная специальная '))
+ def test_unknown_save_requires_explicit_scope(self):
+  self.add('Учебный фрагмент',MIX)
+  self.assertEqual(self.w.library.get_quick_scope(MIX),'Не определён')
+  for header in ('МРТ ГМ','КТ ГМ','Учебный фрагмент'):
+   self.assertNotIn(MIX,self.popup(header,'Учебная специальная '))
+   self.assertFalse(any(MIX in label for label in self.w.completion_model.stringList()))
+  self.assertIn(MIX,self.w.library.quick_lines('Учебная специальная'))
+  self.select(MIX)
+  with patch.object(QInputDialog,'getItem',return_value=('Общая',True)):self.w.edit_quick_scope()
+  for header in ('МРТ ГМ','КТ ГМ','Учебный фрагмент'):
+   self.assertIn(MIX,self.popup(header,'Учебная специальная '))
+  self.w.editor.document().setModified(False);self.w.close();QT.processEvents();self.w=app.MainWindow()
+  self.assertEqual(self.w.library.get_quick_scope(MIX),'Общая')
+  self.assertIn(MIX,self.popup('МРТ ГМ','Учебная специальная '))
+  self.assertIn(MIX,self.popup('КТ ГМ','Учебная специальная '))
+  self.w.show();QT.processEvents()
+  self.w.editor.setFocus()
+  self.popup('КТ ГМ','Учебная специальная ')
+  label=next(label for label,option in self.w._library_options.items() if option['phrase']==MIX)
+  popup=self.w.completer.popup()
+  row=self.w.completion_model.stringList().index(label)
+  popup.setCurrentIndex(popup.model().index(row,0))
+  QTest.keyClick(self.w.editor,Qt.Key.Key_Tab);QT.processEvents()
+  self.assertTrue(self.w.editor.toPlainText().rstrip().endswith(MIX),repr(self.w.editor.toPlainText()))
 if __name__=='__main__':unittest.main()
