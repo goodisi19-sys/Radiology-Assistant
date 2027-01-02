@@ -104,4 +104,17 @@ class QuickScopeUI(unittest.TestCase):
   popup.setCurrentIndex(popup.model().index(row,0))
   QTest.keyClick(self.w.editor,Qt.Key.Key_Tab);QT.processEvents()
   self.assertTrue(self.w.editor.toPlainText().rstrip().endswith(MIX),repr(self.w.editor.toPlainText()))
+ def test_wrong_order_does_not_hide_shorter_popup_and_tab(self):
+  target='Бета гамма запас.'
+  self.add('МРТ ГМ','Гамма бета альфа метка используется для контроля.')
+  self.add('МРТ ГМ',target)
+  self.w.show();QT.processEvents();self.w.editor.setFocus()
+  got=self.popup('МРТ ГМ','Альфа метка бета гамма ')
+  self.assertIn(target,got)
+  label=next(label for label,option in self.w._library_options.items() if option['phrase']==target)
+  popup=self.w.completer.popup()
+  row=self.w.completion_model.stringList().index(label)
+  popup.setCurrentIndex(popup.model().index(row,0))
+  QTest.keyClick(self.w.editor,Qt.Key.Key_Tab);QT.processEvents()
+  self.assertTrue(self.w.editor.toPlainText().rstrip().endswith('Альфа метка бета гамма запас.'),repr(self.w.editor.toPlainText()))
 if __name__=='__main__':unittest.main()

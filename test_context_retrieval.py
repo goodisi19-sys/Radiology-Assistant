@@ -157,3 +157,42 @@ class ScopedShortlistTests(unittest.TestCase):
     backed_off=idx.retrieve('используется в отдельной проверке','ГМ','МРТ',strict_kind='МРТ')
     self.assertIn(target,[v['phrase'] for v in backed_off])
     idx.close();lib.db.close()
+
+class OrderedShortlistTests(unittest.TestCase):
+ def fixture(self,tmp,fts,decoys,target_context):
+  lib=Library(Path(tmp)/'user.db');idx=ContextIndex(lib,fts=fts)
+  def add(context,source,label):
+   suffix=' запас.'
+   cur=idx.db.execute('INSERT INTO windows(source_id,context,suffix,phrase,area,modality,verified,frequency,source) VALUES(?,?,?,?,?,?,?,?,?)',
+    (source,context,suffix,context+suffix,'ГМ','МРТ',int(label=='Моя быстрая строка'),1,label))
+   if idx.fts:idx.db.execute('INSERT INTO window_fts(rowid,context) VALUES(?,?)',(cur.lastrowid,context))
+  for i in range(decoys):add('гамма бета альфа метка','quick:'+str(i),'Моя быстрая строка')
+  add(target_context,'template:1','Библиотека');idx.db.commit()
+  return lib,idx
+ def test_backoff_after_wrong_order(self):
+  for fts in (True,False):
+   for decoys in (0,1):
+    with self.subTest(fts=fts,decoys=decoys),tempfile.TemporaryDirectory() as tmp:
+     lib,idx=self.fixture(tmp,fts,decoys,'бета гамма')
+     got=idx.retrieve('альфа метка бета гамма','ГМ','МРТ',strict_kind='МРТ')
+     self.assertEqual([x['source_id'] for x in got],['template:1'])
+     idx.close();lib.db.close()
+ def test_ordered_candidates_survive_cap_and_fuzzy(self):
+  for fts in (True,False):
+   with self.subTest(fts=fts),tempfile.TemporaryDirectory() as tmp:
+    lib,idx=self.fixture(tmp,fts,151,'альфа метка бета гамма')
+    for query in ('альфа метка бета гамма','альфа метка бета гам','альфа метка бета гаммма'):
+     with self.subTest(query=query):
+      got=idx.retrieve(query,'ГМ','МРТ',strict_kind='МРТ')
+      self.assertEqual([x['source_id'] for x in got],['template:1'])
+    idx.close();lib.db.close()
+ def test_backoff_after_protected_suffix_rejected(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   lib,idx=self.fixture(tmp,True,0,'бета гамма')
+   # Synthetic index row only: protected numbers must not be copied.
+   cur=idx.db.execute('INSERT INTO windows(source_id,context,suffix,phrase,area,modality,verified,frequency,source) VALUES(?,?,?,?,?,?,?,?,?)',
+    ('quick:1','альфа метка бета гамма',' 12 мм.','альфа метка бета гамма 12 мм.','ГМ','МРТ',1,1,'Моя быстрая строка'))
+   idx.db.execute('INSERT INTO window_fts(rowid,context) VALUES(?,?)',(cur.lastrowid,'альфа метка бета гамма'));idx.db.commit()
+   got=idx.retrieve('альфа метка бета гамма','ГМ','МРТ',strict_kind='МРТ')
+   self.assertEqual([x['source_id'] for x in got],['template:1'])
+   idx.close();lib.db.close()

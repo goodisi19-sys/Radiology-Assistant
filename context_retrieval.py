@@ -13,6 +13,14 @@ def safe_suffix(suffix,before):
     return safe_slot_suffix(suffix) and not META.search(suffix) and not FINDING.search(suffix)
 
 
+def ordered_tail(stored, previous, last):
+    """Same necessary two-word condition as the Python ranking guard."""
+    words=stored.rsplit(' ',2)
+    if len(words)<2 or words[-2]!=previous:return False
+    candidate=words[-1]
+    return candidate.startswith(last) or (len(last)>=4 and DamerauLevenshtein.distance(last,candidate)<=1)
+
+
 class ContextIndex:
     VERSION=3
     def __init__(self,library,fts=True):
@@ -24,6 +32,7 @@ class ContextIndex:
         # clause or changing persisted legacy windows. It enables scope checks
         # before the shortlist cap in both SQL paths.
         self.db.execute('CREATE TEMP TABLE eligible_quick_scope(source_id TEXT PRIMARY KEY,mode TEXT NOT NULL)')
+        self.db.create_function('ordered_tail',3,ordered_tail,deterministic=True)
         self._closed=False;self.fts=False
         if fts:
             try:
@@ -107,9 +116,33 @@ class ContextIndex:
                             (q.mode='Общая' OR (q.mode IN ('МРТ','КТ') AND q.mode=?)))
                          OR (q.mode IS NULL AND (COALESCE(w.modality,'')='' OR ?='' OR w.modality=?)) )
                          AND (COALESCE(w.area,'')='' OR ?='' OR ?='Другие исследования'
-                              OR w.area IN (?,'Другие исследования','Общее','Общие исследования'))"""
-        eligibility_args=(strict,kind,kind,area,area,area)
+                              OR w.area IN (?,'Другие исследования','Общее','Общие исследования'))
+                         AND ordered_tail(w.context,?,?)"""
+        eligibility_args=(strict,kind,kind,area,area,area,*terms[-2:])
         join=' LEFT JOIN eligible_quick_scope q ON q.source_id=w.source_id '
+        def rank_rows(rows):
+            ranked=[]
+            for row in rows:
+                key,source,stored,suffix,phrase,region,mode,verified,freq,label,bm=row
+                st=stored.split()
+                matched=False
+                for length in range(min(len(terms),len(st)),1,-1):
+                    a,b=terms[-length:],st[-length:]
+                    if a[:-1]==b[:-1] and (b[-1].startswith(a[-1]) or (len(a[-1])>=4 and DamerauLevenshtein.distance(a[-1],b[-1])<=1)):
+                        matched=True;break
+                if not matched or not safe_suffix(suffix,context):continue
+                if region and area and area!='Другие исследования' and region not in (area,'Другие исследования','Общее','Общие исследования'):continue
+                scope=self.explicit_quick_scope.get(source)
+                if scope is not None:
+                    strict=kind if strict_kind is None else strict_kind
+                    if scope!='Общая' and (scope not in ('МРТ','КТ') or scope!=strict):continue
+                elif mode and kind and mode!=kind:continue
+                bonus=25 if label=='Моя быстрая строка' else 6 if label=='Быстрая строка' else 0
+                score=length*4+verified*8+bonus+(region==area)*3+(mode==kind)*2-float(bm)*.01
+                ranked.append((score,{'suffix':suffix,'phrase':phrase,'display_phrase':slots_from_source(phrase) or phrase,
+                    'source_id':source,'personal':bool(verified),'source':label,'context':stored,'id':key,'last':st[-1],
+                    'area':region,'modality':mode,'frequency':freq,'source_version':self.source_versions.get(source,''),'lexical_score':score}))
+            return ranked
         if self.fts:
             sql=("SELECT w.*,bm25(window_fts) FROM window_fts JOIN windows w ON w.id=window_fts.rowid"
                  +join+"WHERE window_fts MATCH ? AND "+eligibility+
@@ -117,34 +150,14 @@ class ContextIndex:
             matches=(' AND '.join('"'+word.replace('"','""')+'"*' for word in terms[-4:]),
                      ' AND '.join('"'+word+'"*' for word in terms[-2:]),
                      '"'+terms[-2]+'"')
-            rows=[]
+            ranked=[]
             for match in dict.fromkeys(matches):
-                rows=self.db.execute(sql,(match,*eligibility_args)).fetchall()
-                if rows:break
+                ranked=rank_rows(self.db.execute(sql,(match,*eligibility_args)).fetchall())
+                if ranked:break
         else:
             rows=self.db.execute('SELECT w.*,0 FROM windows w'+join+'WHERE w.context LIKE ? AND '+eligibility+' ORDER BY w.id LIMIT 150',
                                  ('%'+terms[-2]+'%',*eligibility_args)).fetchall()
-        ranked=[]
-        for row in rows:
-            key,source,stored,suffix,phrase,region,mode,verified,freq,label,bm=row
-            st=stored.split()
-            matched=False
-            for length in range(min(len(terms),len(st)),1,-1):
-                a,b=terms[-length:],st[-length:]
-                if a[:-1]==b[:-1] and (b[-1].startswith(a[-1]) or (len(a[-1])>=4 and DamerauLevenshtein.distance(a[-1],b[-1])<=1)):
-                    matched=True;break
-            if not matched or not safe_suffix(suffix,context):continue
-            if region and area and area!='Другие исследования' and region not in (area,'Другие исследования','Общее','Общие исследования'):continue
-            scope=self.explicit_quick_scope.get(source)
-            if scope is not None:
-                strict=kind if strict_kind is None else strict_kind
-                if scope!='Общая' and (scope not in ('МРТ','КТ') or scope!=strict):continue
-            elif mode and kind and mode!=kind:continue
-            bonus=25 if label=='Моя быстрая строка' else 6 if label=='Быстрая строка' else 0
-            score=length*4+verified*8+bonus+(region==area)*3+(mode==kind)*2-float(bm)*.01
-            ranked.append((score,{'suffix':suffix,'phrase':phrase,'display_phrase':slots_from_source(phrase) or phrase,
-                'source_id':source,'personal':bool(verified),'source':label,'context':stored,'id':key,'last':st[-1],
-                'area':region,'modality':mode,'frequency':freq,'source_version':self.source_versions.get(source,''),'lexical_score':score}))
+            ranked=rank_rows(rows)
         unique={}
         for score,value in sorted(ranked,key=lambda x:-x[0]):unique.setdefault((value['context'],value['suffix']),value)
         self.lookup_times.append((time.perf_counter()-lookup_started)*1000)
